@@ -1,0 +1,87 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-bg text-ink font-body antialiased;
+    background-image: radial-gradient(circle at 15% 0%, #1b2233 0, transparent 34rem);
+    min-height: 100vh;
+  }
+  h1, h2, h3 {
+    @apply font-display;
+  }
+  code, .mono {
+    @apply font-mono;
+  }
+  a {
+    @apply text-amber hover:underline underline-offset-2;
+  }
+  ::selection {
+    background: #F5A62333;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors;
+  }
+  .btn-primary {
+    @apply btn bg-amber text-bg hover:bg-amber/90;
+  }
+  .btn-secondary {
+    @apply btn bg-surface2 text-ink border border-border hover:border-amber/50;
+  }
+  .card {
+    @apply bg-surface border border-border rounded-lg;
+  }
+  .input {
+    @apply w-full bg-surface2 border border-border rounded-md px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:ring-1 focus:ring-amber focus:border-amber;
+  }
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium;
+  }
+  .badge-open {
+    @apply badge bg-cyan/10 text-cyan;
+  }
+  .badge-closed {
+    @apply badge bg-coral/10 text-coral;
+  }
+  .badge-merged {
+    @apply badge bg-amber/10 text-amber;
+  }
+  .eyebrow {
+    @apply mb-2 font-mono text-[11px] uppercase tracking-[0.2em] text-cyan;
+  }
+}
+
+/* Orbit track — the signature visual: commit history as a literal path,
+   since that's what version history actually is. Not decorative filler;
+   it's how the commits list on a repo page is drawn. */
+.orbit-track {
+  position: relative;
+  padding-left: 28px;
+}
+.orbit-track::before {
+  content: "";
+  position: absolute;
+  left: 9px;
+  top: 6px;
+  bottom: 6px;
+  width: 1px;
+  background: linear-gradient(180deg, #F5A623 0%, #2A3348 100%);
+}
+.orbit-node {
+  position: relative;
+}
+.orbit-node::before {
+  content: "";
+  position: absolute;
+  left: -28px;
+  top: 6px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #F5A623;
+  box-shadow: 0 0 0 3px #0B0E14, 0 0 0 4px #2A3348;
+}

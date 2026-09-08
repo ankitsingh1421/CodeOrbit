@@ -1,0 +1,113 @@
+import { currentBranch, checkout, merge, readBranchRef } from "@codeorbit/git-engine";
+import type { Stores, PullRequestRecord, RepositoryRecord } from "../repositories/interfaces.js";
+import type { RepoService } from "./repoService.js";
+
+export class PullRequestError extends Error {
+  constructor(
+    message: string,
+    public readonly code: string,
+    public readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Pull request service. Create/list/get are plain CRUD over MongoDB;
+ * merging a PR is where this gets interesting — it delegates to the SAME
+ * `merge()` function from @codeorbit/git-engine that `orbit merge` uses
+ * locally, just pointed at the server's copy of the repository. One merge
+ * algorithm, two callers (CLI and API) — no duplicated logic.
+ *
+ * Known simplification: merging checks out the target branch into the
+ * server's repo storage directory as a side effect (our engine doesn't
+ * have a separate "bare repository" mode) — harmless for a single-writer
+ * educational deployment, but a production system would run merge against
+ * objects only, without touching a working-directory copy on the server.
+ */
+export function createPullRequestService(stores: Stores, repoService: RepoService) {
+  async function createPullRequest(
+    repo: RepositoryRecord,
+    authorId: string,
+    input: { title: string; body?: string; sourceBranch: string; targetBranch: string },
+  ): Promise<PullRequestRecord> {
+    if (!input.title.trim()) {
+      throw new PullRequestError("Pull request title is required.", "TITLE_REQUIRED", 400);
+    }
+    const paths = repoService.engineRepoPaths(repo);
+    const sourceHash = await readBranchRef(paths.codeorbitDir, input.sourceBranch);
+    const targetHash = await readBranchRef(paths.codeorbitDir, input.targetBranch);
+    if (!sourceHash) {
+      throw new PullRequestError(`Source branch '${input.sourceBranch}' not found.`, "BRANCH_NOT_FOUND", 404);
+    }
+    if (!targetHash) {
+      throw new PullRequestError(`Target branch '${input.targetBranch}' not found.`, "BRANCH_NOT_FOUND", 404);
+    }
+
+    return stores.pullRequests.create({
+      repositoryId: repo.id,
+      title: input.title.trim(),
+      body: input.body ?? "",
+      authorId,
+      sourceBranch: input.sourceBranch,
+      targetBranch: input.targetBranch,
+    });
+  }
+
+  async function listPullRequests(repo: RepositoryRecord): Promise<PullRequestRecord[]> {
+    return stores.pullRequests.listByRepository(repo.id);
+  }
+
+  async function getPullRequest(repo: RepositoryRecord, number: number): Promise<PullRequestRecord> {
+    const pr = await stores.pullRequests.findByRepositoryAndNumber(repo.id, number);
+    if (!pr) throw new PullRequestError("Pull request not found.", "PR_NOT_FOUND", 404);
+    return pr;
+  }
+
+  async function closePullRequest(repo: RepositoryRecord, number: number): Promise<PullRequestRecord> {
+    const pr = await getPullRequest(repo, number);
+    if (pr.state !== "open") {
+      throw new PullRequestError("Only open pull requests can be closed.", "PR_NOT_OPEN", 400);
+    }
+    const updated = await stores.pullRequests.update(pr.id, { state: "closed" });
+    if (!updated) throw new PullRequestError("Pull request not found.", "PR_NOT_FOUND", 404);
+    return updated;
+  }
+
+  async function mergePullRequest(repo: RepositoryRecord, number: number): Promise<PullRequestRecord> {
+    const pr = await getPullRequest(repo, number);
+    if (pr.state !== "open") {
+      throw new PullRequestError("Only open pull requests can be merged.", "PR_NOT_OPEN", 400);
+    }
+
+    const paths = repoService.engineRepoPaths(repo);
+    const active = await currentBranch(paths.codeorbitDir);
+    if (active !== pr.targetBranch) {
+      await checkout(paths, pr.targetBranch, { force: true });
+    }
+
+    const result = await merge(paths, pr.sourceBranch);
+
+    if (result.kind === "conflict") {
+      throw new PullRequestError(
+        `Cannot auto-merge: conflicts in ${result.conflicts?.join(", ")}. Resolve locally and push, then retry.`,
+        "MERGE_CONFLICT",
+        409,
+      );
+    }
+
+    const mergeCommitHash =
+      result.commitHash ?? (await readBranchRef(paths.codeorbitDir, pr.targetBranch)) ?? undefined;
+
+    const updated = await stores.pullRequests.update(pr.id, {
+      state: "merged",
+      mergeCommitHash,
+    });
+    if (!updated) throw new PullRequestError("Pull request not found.", "PR_NOT_FOUND", 404);
+    return updated;
+  }
+
+  return { createPullRequest, listPullRequests, getPullRequest, closePullRequest, mergePullRequest };
+}
+
+export type PullRequestService = ReturnType<typeof createPullRequestService>;

@@ -1,0 +1,11 @@
+{
+  "remotes": {
+    "origin": {
+      "url": "http://localhost:4000/api/repos/ankitsingh1421/singhsaab"
+    }
+  },
+  "user": {
+    "name": "",
+    "email": ""
+  }
+}

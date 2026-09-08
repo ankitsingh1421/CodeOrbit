@@ -1,0 +1,99 @@
+# CodeOrbit — full stack Docker Compose.
+#
+# Usage: docker compose up --build
+# The CLI (orbit) intentionally runs OUTSIDE Docker — it's a local tool
+# that talks to whichever server you point it at (this stack, or a
+# production deployment), same as the real `git` binary does.
+#
+# NOTE: this compose file has not been run against a live Docker daemon in
+# the environment this project was built in (no Docker available there —
+# see docs/deployment.md for the full explanation). Each Dockerfile was
+# reviewed for correctness (multi-stage npm-workspaces build, correct
+# COPY paths, production-only dependency installs) but you should run
+# `docker compose up --build` yourself and report back if anything needs
+# adjusting for your platform.
+
+services:
+  mongodb:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    environment:
+      NODE_ENV: production
+      API_PORT: 4000
+      MONGODB_URI: ${MONGODB_URI:?MONGODB_URI must be set}
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change-me-access-secret}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-change-me-refresh-secret}
+      CODEORBIT_STORAGE_ROOT: /data/storage
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+    volumes:
+      - repo-storage:/data/storage
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/worker.Dockerfile
+    restart: unless-stopped
+    environment:
+      MONGODB_URI: ${MONGODB_URI:?MONGODB_URI must be set}
+      REDIS_URL: redis://redis:6379
+      CI_JOB_TIMEOUT_MS: 300000
+    volumes:
+      - repo-storage:/data/storage
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:4000}
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  mongodb-data:
+  redis-data:
+  repo-storage:

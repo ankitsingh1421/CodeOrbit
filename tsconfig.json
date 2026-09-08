@@ -1,0 +1,13 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/types" },
+    { "path": "packages/config" },
+    { "path": "packages/logger" },
+    { "path": "packages/shared" },
+    { "path": "packages/git-engine" },
+    { "path": "apps/cli" },
+    { "path": "apps/api" },
+    { "path": "apps/worker" }
+  ]
+}

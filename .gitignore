@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+.next/
+*.tsbuildinfo
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+npm-debug.log*
+logs/
+
+# Testing
+coverage/
+
+# Editor
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# CodeOrbit runtime data (real repositories/objects created by the app —
+# never commit user data)
+storage/repos/*
+storage/objects/*
+!storage/repos/.gitkeep
+!storage/objects/.gitkeep
+
+# Local test repositories created while manually testing the CLI
+/tmp-orbit-*

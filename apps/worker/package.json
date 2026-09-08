@@ -1,0 +1,30 @@
+{
+  "name": "@codeorbit/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/worker.js",
+  "scripts": {
+    "build": "tsc -b",
+    "dev": "tsx watch src/worker.ts",
+    "start": "node dist/worker.js",
+    "clean": "rimraf dist tsconfig.tsbuildinfo",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@codeorbit/git-engine": "*",
+    "@codeorbit/shared": "*",
+    "@codeorbit/types": "*",
+    "bullmq": "^5.34.0",
+    "dotenv": "^16.4.7",
+    "mongoose": "^8.9.2",
+    "yaml": "^2.6.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "tsx": "^4.19.2",
+    "rimraf": "^6.0.1",
+    "@types/node": "^22.10.2",
+    "vitest": "^2.1.8"
+  }
+}
