@@ -12,8 +12,12 @@ import {
 import { parsePipelineConfig, DEFAULT_CONFIG_FILENAME, PipelineConfigError } from "./pipelineConfig.js";
 import { materializeCommitSnapshot } from "./snapshot.js";
 import { runPipeline } from "./runner.js";
+import { processDeploymentJob, type DeploymentJobData } from "./deploymentWorker.js";
+import { processManagedDatabaseJob, type ManagedDatabaseJobData } from "./managedDatabaseWorker.js";
 
 const PIPELINE_QUEUE_NAME = "codeorbit-pipeline-jobs";
+const DEPLOYMENT_QUEUE_NAME = "codeorbit-deployment-jobs";
+const DATABASE_QUEUE_NAME = "codeorbit-database-jobs";
 
 interface PipelineJobData {
   pipelineId: string;
@@ -23,7 +27,7 @@ interface PipelineJobData {
   branch: string;
 }
 
-const MONGODB_URI = process.env.MONGODB_URI ?? "mongodb+srv://ankitsingh75107_db_user:singh7676@codeorbit.fqsbc1w.mongodb.net/?appName=CodeOrbit";
+const MONGODB_URI = process.env.MONGODB_URI ?? "mongodb://localhost:27017/codeorbit";
 const REDIS_URL = process.env.REDIS_URL ?? "redis://localhost:6379";
 const CI_JOB_TIMEOUT_MS = Number(process.env.CI_JOB_TIMEOUT_MS ?? 300000);
 
@@ -121,9 +125,23 @@ async function main(): Promise<void> {
     async (job) => processJob(job),
     { connection: { host: redisUrl.hostname, port: Number(redisUrl.port || 6379) }, concurrency: 2 },
   );
+  const deploymentWorker = new Worker<DeploymentJobData>(
+    DEPLOYMENT_QUEUE_NAME,
+    async (job) => processDeploymentJob(job.data),
+    { connection: { host: redisUrl.hostname, port: Number(redisUrl.port || 6379) }, concurrency: 1 },
+  );
+  const databaseWorker = new Worker<ManagedDatabaseJobData>(
+    DATABASE_QUEUE_NAME,
+    async (job) => processManagedDatabaseJob(job.data),
+    { connection: { host: redisUrl.hostname, port: Number(redisUrl.port || 6379) }, concurrency: 1 },
+  );
 
   worker.on("completed", (job) => console.log(`Pipeline job ${job.id} completed.`));
   worker.on("failed", (job, err) => console.error(`Pipeline job ${job?.id} failed:`, err.message));
+  deploymentWorker.on("completed", (job) => console.log(`Deployment job ${job.id} completed.`));
+  deploymentWorker.on("failed", (job, err) => console.error(`Deployment job ${job?.id} failed:`, err.message));
+  databaseWorker.on("completed", (job) => console.log(`Database job ${job.id} completed.`));
+  databaseWorker.on("failed", (job, err) => console.error(`Database job ${job?.id} failed:`, err.message));
 
   console.log(`CodeOrbit worker listening on queue "${PIPELINE_QUEUE_NAME}" ...`);
 }

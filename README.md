@@ -83,6 +83,34 @@ CLI into the same account once with `orbit login --server
 http://localhost:4000`. After that, `orbit push` updates the shared repository
 and the web repository page refreshes automatically.
 
+### Deployment configuration (Phase 1)
+
+The CLI can queue a deployment revision from the current CodeOrbit repository:
+
+```bash
+orbit deploy my-project --environment production
+```
+
+`orbit deploy` detects Next.js, React, Node.js, static, Docker, or unknown
+projects. A repository can add an explicit `.orbit/deploy.json`:
+
+```json
+{
+  "framework": "nextjs",
+  "installCommand": "npm install",
+  "buildCommand": "npm run build",
+  "startCommand": "npm run start",
+  "outputDirectory": ".next",
+  "nodeVersion": "22",
+  "environment": "production"
+}
+```
+
+The current implementation persists the project and deployment revision and
+reports that it is queued. It does not build, start, route, health-check, or
+publish an application until the deployment worker and runtime phases are
+implemented.
+
 ## Monorepo layout
 
 ```

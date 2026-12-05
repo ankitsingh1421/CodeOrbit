@@ -20,6 +20,10 @@ import { createIssuesRouter } from "./issues.routes.js";
 import { createPullsRouter } from "./pulls.routes.js";
 import { createPipelinesRouter } from "./pipelines.routes.js";
 import { createOrbitRouter } from "./orbit.routes.js";
+import { createDeploymentsRouter } from "./deployments.routes.js";
+import type { DeploymentService } from "../services/deploymentService.js";
+import { createDatabasesRouter } from "./databases.routes.js";
+import type { ManagedDatabaseService } from "../services/managedDatabaseService.js";
 import { createGitTransferService } from "../services/gitTransferService.js";
 
 const createRepoSchema = z.object({
@@ -34,8 +38,10 @@ export function createReposRouter(deps: {
   issueService: IssueService;
   pullRequestService: PullRequestService;
   pipelineService: PipelineService;
+  deploymentService: DeploymentService;
+  managedDatabaseService: ManagedDatabaseService;
 }): Router {
-  const { authService, repoService, issueService, pullRequestService, pipelineService } = deps;
+  const { authService, repoService, issueService, pullRequestService, pipelineService, deploymentService, managedDatabaseService } = deps;
   const router = Router();
   const transferService = createGitTransferService();
 
@@ -235,6 +241,20 @@ export function createReposRouter(deps: {
     optionalAuthenticate(authService),
     repositoryAccess(repoService, "read"),
     createOrbitRouter(transferService, repoService, pipelineService),
+  );
+
+  router.use(
+    "/:owner/:repo/deployments",
+    authenticate(authService),
+    repositoryAccess(repoService, "write"),
+    createDeploymentsRouter(deploymentService),
+  );
+
+  router.use(
+    "/:owner/:repo/databases",
+    authenticate(authService),
+    repositoryAccess(repoService, "write"),
+    createDatabasesRouter(managedDatabaseService),
   );
 
   return router;

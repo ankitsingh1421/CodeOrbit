@@ -1,0 +1,1315 @@
+CODEORBIT PROJECT - COMPLETE EXPLANATION
+========================================
+
+1. PROJECT OVERVIEW
+
+CodeOrbit is an educational, full-stack Git and GitHub-inspired platform.
+Its purpose is to demonstrate how version control, repository hosting,
+authentication, collaboration, CI/CD, and web applications work together.
+
+It is not a wrapper around the real "git" command-line program. The central
+Git implementation is written in TypeScript inside packages/git-engine.
+That engine directly implements content-addressed storage, blobs, trees,
+commits, branches, the staging index, status, diff, checkout, merge, reset,
+and a custom HTTP remote protocol.
+
+The repository contains five main parts:
+
+- apps/cli: an orbit command-line client
+- apps/api: an Express REST API
+- apps/worker: a BullMQ CI/CD worker
+- apps/web: a Next.js web interface
+- packages/*: shared libraries used by the applications
+
+The project is primarily written in TypeScript and JavaScript-related
+configuration. Supporting infrastructure uses Docker, MongoDB, Redis, HTML,
+CSS, JSON, YAML, and Bash/npm scripts.
+
+
+2. WHAT THE PROJECT DOES
+
+CodeOrbit can:
+
+- create local repositories
+- add files to a staging area
+- create commits
+- view commit history
+- create, list, and delete branches
+- switch branches and use detached HEAD
+- compare working files, staged files, and commits
+- merge branches with fast-forward or three-way merge logic
+- reset files or reset a repository hard
+- register and log in users
+- create public or private repositories
+- browse repository metadata, branches, commits, trees, and files
+- push, fetch, pull, and clone repositories over HTTP
+- create issues and close or reopen them
+- create pull requests and merge or close them
+- trigger CI pipelines after push or pull-request operations
+- materialize a commit snapshot and run pipeline commands
+- display repository and collaboration pages in a browser
+
+
+3. WHY THE PROJECT IS IMPORTANT
+
+CodeOrbit is important as a learning and interview project because it exposes
+the concepts usually hidden inside mature tools:
+
+- every Git object has a SHA-256 address derived from its content
+- filenames and directories are stored through trees rather than inside blobs
+- a commit is a snapshot and not simply a diff
+- branches are references to commit hashes
+- HEAD is a symbolic or detached reference
+- the index separates working files, staged files, and committed files
+- merging requires base, ours, and theirs information
+- a remote protocol can negotiate and transfer only missing objects
+- repository metadata belongs in a database while file objects belong in object
+  storage
+- a web, CLI, and worker can share one implementation rather than duplicating
+  version-control logic
+- CI/CD can be separated from API requests using a queue
+
+It also demonstrates a clean TypeScript monorepo, dependency separation,
+service/repository architecture, REST API design, authentication, Mongoose
+schemas, middleware, queue-based background processing, Docker packaging,
+and automated testing.
+
+
+4. MONOREPO STRUCTURE
+
+Root package.json
+- declares npm workspaces for apps/* and packages/*
+- defines build, development, test, lint, format, and typecheck commands
+- requires Node.js 20 or newer
+- is configured as an ECMAScript module project
+
+Root TypeScript configuration
+- tsconfig.json and tsconfig.base.json configure project references and
+  TypeScript builds for the monorepo
+- vitest.config.ts configures automated tests
+- eslint.config.js and .prettierrc.json configure linting and formatting
+
+apps/
+- deployable applications
+
+packages/
+- reusable libraries
+
+docs/
+- detailed architecture and operating documentation
+
+docker/
+- container definitions for the API, worker, and web applications
+
+storage/
+- local filesystem repository/object storage
+
+tests/
+- a smoke test covering basic monorepo behavior
+
+scripts/
+- reserved scripts directory
+
+singhCodes/
+- an additional CodeOrbit working area and demo/experiment files
+- contains CodeOrbit metadata and a GraphQL-related TypeScript example
+
+
+5. LOCAL GIT ENGINE
+
+Package: packages/git-engine
+
+This is the central version-control implementation. All application callers
+use its public exports from packages/git-engine/src/index.ts.
+
+The package does not parse command-line arguments or make HTTP calls. It
+contains a pure, reusable implementation of repository behavior.
+
+5.1 Object identity
+
+Every object is framed as:
+
+  "<object type> <byte length>\0<content>"
+
+The framed object is hashed with SHA-256. The resulting hash is its address.
+Objects are stored in a local object database with this layout:
+
+  objects/<first 2 hash characters>/<remaining 62 characters>
+
+SHA-256 is used instead of SHA-1 because SHA-1 has known collision concerns.
+The first two hash characters create filesystem fan-out and avoid placing too
+many files in one directory.
+
+Writing the same content twice writes no second object. This is automatic
+content deduplication. Identical files, trees, or commits have identical
+addresses.
+
+5.2 Blob objects
+
+A blob stores raw file bytes only.
+
+A blob does not contain a filename or directory path. A tree entry supplies
+the filename and points to the blob hash. Consequently, renaming a file
+without changing its contents does not create a different blob.
+
+5.3 Tree objects
+
+A tree represents a directory.
+
+Each tree entry contains a mode, object type, object hash, and name. Entries
+are sorted by name. That sorting makes the same directory contents produce
+the same tree hash regardless of insertion order.
+
+Nested directories become nested tree objects. A build operation writes
+deepest subdirectories first because parent trees need child-tree hashes.
+
+5.4 Commit objects
+
+A commit is a content snapshot pointer. It contains:
+
+- a root tree hash
+- one or two parent commit hashes
+- author and committer identity
+- a Unix timestamp
+- a commit message
+
+The parent count distinguishes normal commits from merge commits. A merge
+commit points to both the current side and the merged side.
+
+5.5 Repository metadata
+
+The local repository directory is named .codeorbit.
+
+Its typical layout is:
+
+  .codeorbit/HEAD
+  .codeorbit/config
+  .codeorbit/index
+  .codeorbit/objects/
+  .codeorbit/refs/heads/
+  .codeorbit/refs/remotes/
+  .codeorbit/MERGE_HEAD
+
+HEAD normally stores a symbolic reference such as:
+
+  ref: refs/heads/main
+
+A symbolic HEAD follows a branch pointer. HEAD can also hold a raw commit
+hash to represent detached-HEAD mode.
+
+A branch is a small file containing one commit hash. Configuration and remote
+definitions are JSON data. The staging index is JSON data containing path,
+hash, mode, and object type.
+
+5.6 Staging index
+
+"orbit add" reads selected working files, writes their blobs, and records
+their hashes in the index.
+
+"orbit commit" builds a tree from the index. It does not build the tree
+directly from every file currently on disk.
+
+This is why staged and unstaged states can differ:
+
+- index versus HEAD indicates a staged change
+- working tree versus index indicates a change made after staging
+- a file absent from both index and HEAD but present on disk is untracked
+
+5.7 Status
+
+Status compares three snapshots:
+
+1. committed HEAD tree
+2. staged index
+3. working directory
+
+The status output identifies staged changes, unstaged changes, deleted files,
+untracked files, and branch state.
+
+5.8 Diff
+
+CodeOrbit implements line-level diff using the Longest Common Subsequence
+dynamic-programming algorithm.
+
+It builds an (n + 1) by (m + 1) table and walks it backwards to identify
+equal, added, and removed lines. The implementation is intentionally
+textbook and easy to explain. It is less optimized than real Git's Myers diff
+but is suitable for an educational system.
+
+5.9 Merge
+
+Merge behavior follows this decision flow:
+
+1. if the target is already an ancestor, no merge is needed
+2. if HEAD is an ancestor of the target, perform a fast-forward
+3. otherwise perform a three-way merge
+
+The merge base is found by walking both commit histories and locating a shared
+ancestor. Files are then compared across the merge base, HEAD, and target.
+
+The merge rules are:
+
+- unchanged on one side: take the changed version
+- identical changes on both sides: accept them without conflict
+- differing changes on both sides: write conflict markers
+
+A conflict block looks like:
+
+  <<<<<<< HEAD
+  current branch version
+  =======
+  incoming branch version
+  >>>>>>> branch-name
+
+After a conflict is manually resolved, "orbit add" stages the result and
+"orbit commit" creates a two-parent merge commit.
+
+Known simplification: merge-base discovery is suitable for normal linear and
+branching histories but does not implement every edge case of a production
+Git virtual merge-base algorithm.
+
+Mid-conflict status handling is also simplified. The project stores conflict
+resolution through MERGE_HEAD and normal add/commit operations, rather than
+implementing Git's complete three-stage conflict index.
+
+5.10 Checkout and reset
+
+Checkout:
+
+- prevents discarding uncommitted changes unless --force is supplied
+- deletes files absent from the target snapshot
+- writes files present in the target snapshot
+- rewrites the index to match the target exactly
+
+Reset mixed:
+- moves HEAD/branch state or unstages a file depending on command form
+
+Reset hard:
+- moves the branch backward or to a selected commit
+- rewrites the index
+- replaces the working tree
+- discards local changes intentionally
+
+5.11 Ignore rules
+
+The ignore matcher provides default ignored directories such as .git,
+.codeorbit, node_modules, build artifacts, and common temporary files.
+Project ignore behavior is based on the ignore package implementation.
+
+
+6. CLI APPLICATION
+
+Package: apps/cli
+
+The orbit executable is built with Commander and Node.js.
+Commands include:
+
+- orbit init
+- orbit add
+- orbit status
+- orbit commit -m "message"
+- orbit log
+- orbit log --oneline
+- orbit branch
+- orbit branch <name>
+- orbit branch -d <name>
+- orbit checkout <target>
+- orbit checkout -b <branch>
+- orbit checkout --force <target>
+- orbit diff
+- orbit diff --staged
+- orbit merge <branch>
+- orbit reset <target>
+- orbit reset --hard <target>
+- orbit remote add <name> <url>
+- orbit remote set-url <name> <url>
+- orbit remote remove <name>
+- orbit remote
+- orbit clone <url> [directory]
+- orbit push <remote> [branch]
+- orbit push --force <remote> [branch]
+- orbit pull <remote> [branch]
+- orbit fetch <remote>
+- orbit login --server <url>
+- orbit logout
+- orbit whoami
+- orbit --help
+- orbit --version
+
+The CLI imports the git-engine package directly for all local repository work.
+It stores server credentials in a local credentials/configuration area and
+uses the same account/API that the web application uses.
+
+Logging in in the browser does not copy browser credentials into the CLI.
+The CLI must be logged in separately with orbit login.
+
+
+7. CUSTOM REMOTE PROTOCOL
+
+CodeOrbit does not use Git's binary pkt-line protocol or pack files.
+It implements the same concepts through JSON REST requests.
+
+Important remote endpoints:
+
+- GET /api/repos/:owner/:repo/orbit/refs
+- POST /api/repos/:owner/:repo/orbit/objects/missing
+- POST /api/repos/:owner/:repo/orbit/objects
+- GET /api/repos/:owner/:repo/orbit/objects/:hash
+- POST /api/repos/:owner/:repo/orbit/refs/:branch
+
+Shared request and response interfaces are declared in packages/types/src.
+
+7.1 Push
+
+When orbit push runs:
+
+1. resolve the local branch and its current commit hash
+2. GET server refs
+3. collect every reachable commit, tree, and blob
+4. ask the server which candidate hashes are missing
+5. upload only missing objects as base64 content
+6. verify that each uploaded hash matches re-framed object content
+7. compare old and new branch hashes
+8. reject stale or non-fast-forward updates
+9. enqueue a CI pipeline job after the ref changes successfully
+
+Only missing objects are uploaded. Repeated pushes avoid retransmitting objects
+that already exist on the server.
+
+7.2 Fetch
+
+Fetch downloads all objects needed to represent server commits and trees.
+The client can stop traversal once it encounters an object it already owns
+because everything reachable from an existing object is presumed to be
+already present.
+
+Downloaded commit hashes are stored as remote-tracking refs under:
+
+  .codeorbit/refs/remotes/<remote>/<branch>
+
+7.3 Pull
+
+Pull performs a fetch and then runs the same merge engine used for local
+branches. A fetched remote commit may be merged with fast-forward or
+three-way merge logic.
+
+7.4 Clone
+
+Clone creates a local repository, downloads remote refs and objects, creates
+local branch state, and checks out the default/current branch.
+
+7.5 Ref update safety
+
+A branch update contains oldHash and newHash values.
+
+The server compares oldHash to the branch's actual current hash. If another
+user pushed since the client downloaded refs, the update is rejected with a
+non-fast-forward-style conflict. The compare-and-swap behavior mirrors real
+Git receive-ref safety.
+
+The --force option bypasses that safety check.
+
+
+8. API SERVER
+
+Package: apps/api
+
+The API is an Express application written in TypeScript.
+Production entrypoint: apps/api/src/server.ts
+Application factory: apps/api/src/app.ts
+
+It provides:
+
+- JSON request/response handling
+- request size limits
+- cookie parsing
+- Helmet security headers
+- CORS configuration
+- general rate limiting
+- authentication middleware
+- repository access middleware
+- Zod-style validated route inputs
+- centralized JSON success/error handling
+- health endpoint
+
+Health endpoint:
+
+  GET /health
+
+Normal API responses use JSON. Errors follow a shape similar to:
+
+  {
+    "success": false,
+    "error": {
+      "code": "ERROR_CODE",
+      "message": "Human-readable explanation"
+    }
+  }
+
+8.1 Security middleware
+
+The API uses JWT access and refresh authentication.
+
+Passwords are hashed with bcryptjs.
+Refresh sessions are stored as hashed refresh-token values.
+Logout revokes the stored session.
+Cookie and Bearer authentication support is built into the middleware.
+Helmet and CORS provide HTTP security and browser policy support.
+
+8.2 Authentication API
+
+Routes are mounted at /api/auth:
+
+- POST /api/auth/register
+- POST /api/auth/login
+- POST /api/auth/refresh
+- POST /api/auth/logout
+- GET /api/auth/me
+- POST /api/auth/change-password
+
+Register validates username, email, and password and creates an account plus
+tokens.
+
+Login accepts a username or email.
+
+Refresh rotates the token pair and replaces/updates session state.
+
+Logout requires the refresh token and revokes that session.
+
+Change-password requires the current password and replaces the password hash.
+
+8.3 Repository API
+
+Routes are mounted at /api/repos:
+
+- POST /api/repos
+- GET /api/repos/:owner
+- GET /api/repos/:owner/:repo
+- DELETE /api/repos/:owner/:repo
+- GET /api/repos/:owner/:repo/branches
+- GET /api/repos/:owner/:repo/commits
+- GET /api/repos/:owner/:repo/tree/:branch
+- GET /api/repos/:owner/:repo/blob/:branch/*path
+
+Public repositories can be read without authentication.
+Private repositories require read permission or an appropriate repository role.
+
+Repository roles are owner, admin, maintain, write, and read.
+
+8.4 Issue API
+
+For /api/repos/:owner/:repo:
+
+- GET /issues
+- POST /issues
+- GET /issues/:number
+- POST /issues/:number/close
+- POST /issues/:number/reopen
+
+Issue numbers are repository-specific and use unique database indexes.
+
+8.5 Pull-request API
+
+For /api/repos/:owner/:repo:
+
+- GET /pulls
+- POST /pulls
+- GET /pulls/:number
+- POST /pulls/:number/merge
+- POST /pulls/:number/close
+
+A pull request is based on source and target branch names.
+
+Server-side merge uses the real git-engine merge implementation. If the merge
+encounters a conflict, the API returns a MERGE_CONFLICT response and keeps
+the pull request open. The conflict must be resolved locally, pushed, and
+then retried.
+
+8.6 Pipeline API
+
+- GET /api/repos/:owner/:repo/actions
+
+This endpoint lists pipeline runs for a repository.
+
+
+9. DATABASE AND STORAGE
+
+Database technology: MongoDB with Mongoose
+Queue technology: Redis with BullMQ
+Object storage: local filesystem
+
+This split is intentional.
+
+MongoDB stores:
+- users
+- repository metadata
+- repository member roles
+- sessions
+- issues and comments
+- pull requests and reviews
+- pipeline and pipeline-step records
+- pipeline logs
+- notifications
+- webhook configuration and delivery records
+- stars
+- follows
+
+MongoDB does not store blob, tree, or commit content.
+
+The filesystem object store contains actual Git objects under:
+
+  storage/repos/<owner>/<repo>/.codeorbit/objects/
+
+Redis stores the BullMQ CI job queue.
+
+The worker and API share the same repository object filesystem in Docker
+through a named volume mounted at /data/storage.
+
+9.1 Mongoose models
+
+The shared package packages/shared/src/mongoModels.ts declares:
+
+- User
+- Repository
+- RepositoryMember
+- Session
+- Issue
+- IssueComment
+- PullRequest
+- PullRequestReview
+- Pipeline
+- PipelineJob
+- PipelineLog
+- Notification
+- Webhook
+- WebhookDelivery
+- Star
+- Follow
+
+Unique compound indexes enforce invariants such as:
+
+- one repository per owner/name pair
+- one membership per repository/user pair
+- one issue number per repository
+- one pull-request number per repository
+- one star per user/repository pair
+- one follow per follower/following pair
+
+Indexes are also placed on commonly queried fields.
+
+9.2 Store interfaces
+
+apps/api/src/repositories/interfaces.ts defines TypeScript store contracts.
+
+Two implementations exist:
+
+- memoryStores: Maps used by tests and local in-process development
+- mongoStores: Mongoose implementation for production
+
+Services depend on the interfaces rather than directly binding to Mongoose.
+This separation allows route, middleware, service, authentication, issue,
+repository, and transfer behavior to be tested without a real database.
+
+
+10. CI/CD WORKER
+
+Package: apps/worker
+
+Production entrypoint: apps/worker/src/worker.ts
+
+The worker is a separate process that receives jobs from Redis/BullMQ.
+It does not execute pipelines inside the API process.
+
+Queue name:
+
+  codeorbit-pipeline-jobs
+
+Default worker concurrency is two jobs.
+
+10.1 Pipeline configuration
+
+CI uses a flat .codeorbit.yml file:
+
+  pipeline:
+    - name: Install
+      run: npm install
+    - name: Test
+      run: npm test
+    - name: Build
+      run: npm run build
+
+Rules:
+
+- YAML must parse successfully
+- the top-level pipeline field must be an array
+- every step must be an object
+- every step must contain string name and run fields
+- at least one step is required
+
+10.2 Pipeline flow
+
+1. push or merged pull request creates a pipeline record
+2. API creates or queues a BullMQ job
+3. worker updates the pipeline status to running
+4. worker reads the commit tree from object storage
+5. worker materializes all files into a fresh temporary directory
+6. worker checks for .codeorbit.yml
+7. if absent, marks the pipeline successful and exits
+8. otherwise parses pipeline configuration
+9. runs each step as a shell child process
+10. captures stdout and stderr
+11. stops after the first failing step
+12. stores step and log records
+13. marks the pipeline success or failed
+14. removes the temporary workspace
+
+10.3 Timeout behavior
+
+CI_JOB_TIMEOUT_MS defaults to 300000 milliseconds (5 minutes).
+
+The runner spawns commands in detached process groups. On timeout it kills
+the entire process group, including shell descendants. This is important
+because killing a shell alone can leave child processes running and prevent
+the close event from completing.
+
+10.4 Safety limitation
+
+The worker currently runs pipeline commands as plain child processes.
+It does not provide the Docker sandbox specified in a production design.
+
+Consequences:
+
+- pipeline commands can access the worker user's filesystem
+- pipeline commands can access the worker user's environment
+- pipeline commands can use network access
+- resource usage is limited only through the job timeout
+- malicious or accidental commands are not isolated
+
+This is suitable for a controlled local educational demo in which users
+push their own code. It is not safe for an untrusted multi-user deployment.
+
+The intended upgrade is Docker or another sandbox: CPU/memory limits,
+filesystem mounts, network isolation, and container cleanup.
+
+The package and test structure already isolate runPipeline as the main
+execution boundary, so a Docker implementation could replace the runner
+internals without changing snapshot, YAML, or result-recording flow.
+
+
+11. WEB APPLICATION
+
+Package: apps/web
+
+Framework:
+- Next.js 15
+- React 19
+- TypeScript
+- Tailwind CSS/PostCSS
+
+The web application calls the API through apps/web/src/lib/api.ts.
+Authentication state is held by apps/web/src/lib/auth.tsx and stored under
+codeorbit.session in browser localStorage.
+
+Routes include:
+
+- /: landing page
+- /login: account login
+- /register: account registration
+- /dashboard: signed-in repository dashboard
+- /[username]: public profile or repository list
+- /[username]/[repo]: repository overview
+- /[username]/[repo]/issues: issue list
+- /[username]/[repo]/pulls: pull-request list
+- /[username]/[repo]/actions: CI run history
+
+Layout behavior:
+- RootLayout installs AuthProvider
+- SiteHeader appears globally
+- child routes are rendered in the main element
+- dynamic routes read username and repository names from the URL
+
+The landing page has product-mode switching for Code, Plan, Collaborate,
+Automate, and Secure. Some of those landing sections are visual presentations
+and marketing-style previews rather than fully implemented backend features.
+
+Repository pages consume real API data for repository metadata and available
+branches, issues, pull requests, and pipeline actions where the route logic
+is implemented.
+
+
+12. SHARED PACKAGES
+
+12.1 @codeorbit/git-engine
+
+The reusable content-addressed version-control engine.
+
+12.2 @codeorbit/shared
+
+Exports shared Mongoose models and database types.
+
+12.3 @codeorbit/types
+
+Contains shared TypeScript interfaces, generic Result types, and the wire
+formats for the custom remote protocol.
+
+It is the shared contract between:
+
+- CLI remote client
+- API remote routes
+- API transfer services
+- future web or worker integration
+
+12.4 @codeorbit/config
+
+Contains a small shared environment/configuration package.
+
+12.5 @codeorbit/logger
+
+Contains a small shared logger package.
+
+
+13. ENVIRONMENT VARIABLES
+
+The project reads values from environment variables and a local .env file.
+
+General:
+- NODE_ENV
+- API_PORT
+- API_BASE_URL
+- MONGODB_URI
+- REDIS_URL
+- CODEORBIT_STORAGE_ROOT
+- CORS_ORIGIN
+- NEXT_PUBLIC_API_BASE_URL
+
+Authentication:
+- JWT_ACCESS_SECRET
+- JWT_REFRESH_SECRET
+- JWT_ACCESS_EXPIRES_IN
+- JWT_REFRESH_EXPIRES_IN
+- JWT_REFRESH_EXPIRES_IN_DAYS
+- COOKIE_SECRET
+
+CI worker:
+- CI_DOCKER_IMAGE
+- CI_JOB_TIMEOUT_MS
+
+Security instructions:
+- never commit real database credentials or JWT secrets
+- replace example secrets before deployment
+- use a secrets manager or deployment environment variables in production
+- rotate credentials if a .env file with real secrets has been shared
+
+The repository contains a .env file. Do not publish its contents. Public
+documentation should refer to variable names only, not actual values.
+
+
+14. LOCAL SETUP
+
+Install dependencies:
+
+  npm install
+
+Build all TypeScript projects and the web application:
+
+  npm run build
+
+Run all tests:
+
+  npm test
+
+Run tests in watch mode:
+
+  npm run test:watch
+
+Typecheck workspaces:
+
+  npm run typecheck
+
+Lint:
+
+  npm run lint
+
+Format:
+
+  npm run format
+
+Check formatting:
+
+  npm run format:check
+
+
+15. RUNNING THE APPLICATION
+
+15.1 Use CLI locally without a server
+
+  cd /tmp
+  mkdir orbit-demo
+  cd orbit-demo
+  orbit init
+  echo "# Demo" > README.md
+  orbit add .
+  orbit commit -m "Initial commit"
+  orbit log
+  orbit checkout -b feature/x
+  echo "new" > feature.txt
+  orbit add .
+  orbit commit -m "Add feature"
+  orbit checkout main
+  orbit merge feature/x
+
+15.2 Start infrastructure only
+
+  npm run dev:infra
+
+This runs MongoDB and Redis with Docker Compose.
+
+15.3 Run API, worker, and web separately
+
+Terminal 1:
+
+  npm run dev:api
+
+API default: http://localhost:4000
+
+Terminal 2:
+
+  npm run dev:worker
+
+Terminal 3:
+
+  npm run dev:web
+
+Web default: http://localhost:3000
+
+15.4 Run the full Docker stack
+
+  npm run stack:up
+
+Equivalent:
+
+  docker compose up --build
+
+MongoDB: port 27017
+Redis: port 6379
+API: port 4000
+Web: port 3000
+
+The CLI is intentionally not started inside Docker. It runs locally and talks
+to a configured server URL, just like a normal Git client.
+
+Stop Docker services:
+
+  npm run stack:down
+
+
+16. COMPLETE USAGE FLOW
+
+A normal end-to-end local flow is:
+
+1. start MongoDB and Redis
+2. start API
+3. register an account
+4. start web or call API register/login
+5. create a repository
+6. connect the orbit CLI to the API
+7. add a remote
+8. initialize or clone a local repository
+9. add and commit files
+10. push to the server
+11. API uploads missing objects
+12. API updates the branch ref
+13. API creates a pipeline job
+14. Redis distributes the job to the worker
+15. worker materializes the commit and executes .codeorbit.yml
+16. pipeline records and logs are stored in MongoDB
+17. web repository and actions pages display the updated state
+
+
+17. DOCKER CONFIGURATION
+
+docker/api.Dockerfile
+- builds the npm workspaces
+- compiles the API
+- runs the production API entrypoint
+
+docker/worker.Dockerfile
+- builds the npm workspaces
+- compiles the worker
+- runs the BullMQ worker
+
+docker/web.Dockerfile
+- builds the Next.js application
+- packages and starts the web server
+
+docker-compose.yml
+- starts MongoDB
+- starts Redis
+- starts API
+- starts worker
+- starts web
+- creates persistent volumes for MongoDB, Redis, and repository storage
+- provides health checks for MongoDB and Redis
+- connects API and worker to the same Redis and repository volume
+
+The Docker Compose path is documented but was not run against a live Docker
+daemon in the project's original build environment. It should be tested on
+the target platform before deployment.
+
+
+18. TESTING
+
+The test suite uses Vitest.
+
+Verified test areas include:
+
+- 32 Git-engine tests
+- 9 worker tests
+- 9 authentication tests
+- 10 repository/remote protocol tests
+- 4 issue/pull-request tests
+- 1 monorepo smoke test
+
+Total: 65 tests across 6 test files.
+
+API tests use real Express routes and actual git-engine storage but replace
+MongoDB-backed stores with in-memory implementations. They also use a no-op
+pipeline enqueue function unless the test is specifically exercising queue
+payload behavior.
+
+The 65-test count was verified successfully in this workspace.
+
+Mongoose and BullMQ wiring against live MongoDB and Redis is implemented but
+was not fully verified in an environment where those services were available.
+Docker Compose is similarly implemented but not live-verified here.
+
+
+19. FILES OUTSIDE THE MAIN APPLICATION
+
+singhCodes/new.ts
+
+This is a standalone GraphQL server experiment.
+
+It uses:
+
+- node:http
+- graphql-yoga
+- @pothos/core
+
+It declares an in-memory Message object with id and text fields.
+
+GraphQL operations:
+
+- message(id: String!): look up a message by ID
+- createMessage(text: String!): return a new message object
+
+It listens on port 4000 and serves GraphQL at:
+
+  http://localhost:4000/graphql
+
+Important: this standalone server can conflict with the main CodeOrbit API
+because both default to port 4000.
+
+It does not persist created messages. MESSAGES is an in-memory array.
+The createMessage resolver builds a new object but does not push it into
+MESSAGES. Therefore the result is returned once but a later message query
+cannot retrieve it.
+
+This file is an experiment rather than part of the main orbit API package.
+For example, to test it, it would need to run in an environment where port
+4000 is free and dependencies graphql-yoga and @pothos/core are available.
+
+singhCodes/index.html
+
+This is a small standalone login demo.
+
+It provides:
+
+- username input
+- password input
+- submit button
+- message output area
+
+It attempts to call an index.js login function. The HTML is not the Next.js
+login page. It is a separate experimental page and does not itself send
+credentials to the CodeOrbit API.
+
+singhCodes/.codeorbit
+
+This is a local CodeOrbit repository metadata directory containing HEAD,
+index, objects, configuration, and refs. It demonstrates that .codeorbit
+repositories can exist inside the main repository workspace.
+
+apps/api/storage/repos
+
+This is live/manual-test object storage created during repository push
+sessions. It contains real server-side .codeorbit directories, object files,
+refs, and repository working metadata.
+
+
+20. FEATURES THAT ARE IMPLEMENTED
+
+- local repository initialization
+- object storage and SHA-256 addressing
+- staged and unstaged status
+- commit history
+- branching
+- checkout and detached HEAD
+- diff
+- fast-forward merge
+- three-way merge
+- conflict markers
+- reset
+- remote add/update/remove
+- clone/fetch/pull/push
+- compare-and-swap branch updates
+- object negotiation and deduplication
+- JWT authentication
+- refresh sessions
+- password hashing
+- repository CRUD
+- public/private repository visibility
+- repository roles
+- repository tree and blob reading
+- issue creation and state changes
+- pull-request creation and merge/close
+- pipeline trigger and pipeline status
+- YAML pipeline parsing
+- commit snapshot materialization
+- child-process execution
+- stdout/stderr collection
+- timeout termination
+- in-memory and MongoDB store implementations
+- BullMQ queue implementation
+- Next.js web routes
+- browser authentication context
+- Dockerfiles and Docker Compose configuration
+- CLI and web/API integration
+
+
+21. FEATURES PRESENT ONLY AS MODELS, SCAFFOLDING, OR DEMOS
+
+The landing page uses product-style illustrations and marketing copy.
+Some capabilities displayed on that page are not actual backend features.
+
+The following database models exist, but delivery logic may be incomplete:
+
+- Notification
+- Webhook
+- WebhookDelivery
+- Star
+- Follow
+
+Not implemented or incomplete:
+
+- delivery of actual webhook HTTP requests
+- sending email notifications
+- delivery of notifications to external channels
+- code search
+- annotated tags
+- complete Git conflict-stage storage
+- Docker-sandboxed CI commands
+- live MongoDB verification
+- live Redis verification
+- live Docker Compose verification
+- TLS/HTTPS termination
+- horizontal filesystem scaling
+- database migration tooling
+- database backup tooling
+- OpenAPI/Swagger interactive generation
+- production webhook retry workers
+- external object storage such as S3
+- CDN/reverse-proxy deployment
+
+
+22. KNOWN LIMITATIONS
+
+1. CI is not sandboxed.
+2. The merge-base algorithm is simplified.
+3. Conflict status is not represented with full Git index stages.
+4. Diff uses LCS instead of a more optimized production algorithm.
+5. Tags are reserved but annotated tags are not implemented.
+6. MongoDB and Redis live-service wiring is not fully proven in this
+   environment.
+7. Docker Compose is written but not executed in this environment.
+8. Object storage is local filesystem storage, not horizontally scalable object
+   storage.
+9. Browser localStorage stores session tokens, so token handling should be
+   hardened for production.
+10. The standalone GraphQL demo is not integrated with the main API.
+11. The standalone login HTML demo is not connected to the Next.js API client.
+12. The API server and standalone GraphQL server both use port 4000 by default
+    and cannot run simultaneously on that port without configuration changes.
+
+
+23. USE CASES
+
+Educational use
+- learn Git internals
+- explain blobs, trees, commits, refs, and merge
+- demonstrate content-addressed storage
+- teach monorepo architecture
+- teach REST API design
+- teach queue-based background jobs
+- show how CLI, web, database, and worker communicate
+- prepare viva or interview explanations
+
+Developer use
+- test push/pull/clone concepts locally
+- experiment with repository roles
+- create issues and pull requests
+- demonstrate branch merging
+- run basic CI pipelines
+- inspect commit snapshots
+
+Academic use
+- college software engineering project
+- distributed systems demonstration
+- database and backend coursework
+- DevOps and CI/CD project
+- full-stack TypeScript capstone
+
+Prototype use
+- Git hosting proof of concept
+- internal developer platform prototype
+- learning platform for version control
+- repository collaboration feature exploration
+
+Not recommended use
+- production source hosting for untrusted teams
+- production CI for untrusted code
+- confidential repository service
+- high-scale or distributed Git hosting
+- public SaaS without security and infrastructure upgrades
+
+
+24. HIGH-LEVEL REQUEST FLOWS
+
+Login:
+
+  browser/CLI
+    -> POST /api/auth/login
+    -> authService
+    -> UserStore/SessionStore
+    -> bcrypt verification
+    -> JWT access token
+    -> refresh session
+    -> response
+
+Create repository:
+
+  browser/CLI
+    -> POST /api/repos
+    -> authenticate middleware
+    -> repoService
+    -> repository store
+    -> repository metadata
+    -> initialize filesystem .codeorbit repository
+    -> owner membership
+    -> response
+
+Push:
+
+  orbit CLI
+    -> collect reachable objects
+    -> GET refs
+    -> POST missing hashes
+    -> POST missing object content
+    -> POST ref update
+    -> API validates permissions
+    -> API verifies object hashes
+    -> API compares refs
+    -> API writes objects
+    -> API updates branch
+    -> API enqueues CI job
+    -> response
+
+Pull:
+
+  orbit CLI
+    -> GET refs
+    -> download missing objects
+    -> update remote-tracking ref
+    -> merge fetched commit into local branch
+    -> update working tree/index/HEAD as needed
+
+Pull-request merge:
+
+  web/API
+    -> POST /pulls/:number/merge
+    -> authenticate and authorize
+    -> git-engine merge source into target
+    -> update ref
+    -> mark pull request merged
+    -> record merge commit hash
+    -> enqueue CI pipeline
+
+CI:
+
+  push/ref update
+    -> pipeline record queued
+    -> BullMQ job
+    -> Redis
+    -> worker
+    -> commit snapshot
+    -> YAML parse
+    -> ordered commands
+    -> logs
+    -> pipeline status
+
+
+25. BUILD AND PROJECT HEALTH
+
+At the time this explanation was created:
+
+- 65 automated tests pass
+- Git engine: 32 tests pass
+- Worker: 9 tests pass
+- API auth: 9 tests pass
+- API repository/remote: 10 tests pass
+- API issues/pull requests: 4 tests pass
+- smoke: 1 test passes
+
+The test suite uses Vitest and has a duration of roughly a few seconds in a
+normal local environment.
+
+The project should be rebuilt after source changes with:
+
+  npm run build
+
+Build order is topological. Shared TypeScript packages are built before
+applications that depend on them, and Next.js is built after the TypeScript
+project build.
+
+
+26. FINAL SUMMARY
+
+CodeOrbit is a complete educational demonstration of a distributed version
+control and collaboration system.
+
+The Git engine is the most important core:
+
+files -> blobs -> trees -> commits -> refs -> branches -> merge -> remote
+
+The supporting system is:
+
+CLI/web -> REST API -> MongoDB/filesystem/Redis -> CI worker
+
+It combines:
+
+- data structure concepts
+- cryptographic hashing
+- version-control algorithms
+- HTTP protocol design
+- authentication
+- database modeling
+- queueing
+- CI pipeline execution
+- frontend routing
+- monorepo/workspace packaging
+- Docker deployment
+
+Its greatest learning value is showing the complete relationship between
+content-addressed storage, repository state, remote synchronization,
+collaboration, and CI/CD, rather than presenting Git and GitHub-style features
+as isolated demonstrations.

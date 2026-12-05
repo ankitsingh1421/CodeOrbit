@@ -5,7 +5,14 @@ import prettierConfig from "eslint-config-prettier";
 
 export default [
   {
-    ignores: ["**/dist/**", "**/node_modules/**", "**/.next/**", "**/coverage/**", "storage/**"],
+    ignores: [
+      "**/dist/**",
+      "**/node_modules/**",
+      "**/.next/**",
+      "**/coverage/**",
+      "storage/**",
+      "**/next-env.d.ts",
+    ],
   },
   {
     files: ["**/*.ts", "**/*.tsx"],

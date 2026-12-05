@@ -30,8 +30,9 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="mx-auto max-w-sm py-12">
-      <h1 className="text-2xl font-semibold text-ink">Create your account</h1>
+    <div className="form-shell">
+      <p className="eyebrow">Start building</p>
+      <h1>Create your CodeOrbit account</h1>
       <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4">
         <div>
           <label className="mb-1 block text-sm text-ink-muted">Username</label>
@@ -54,7 +55,7 @@ export default function RegisterPage() {
           <p className="mt-1 text-xs text-ink-muted">At least 8 characters.</p>
         </div>
         {error && <p className="text-sm text-coral">{error}</p>}
-        <button type="submit" disabled={submitting} className="btn-primary justify-center disabled:opacity-60">
+        <button type="submit" disabled={submitting} className="btn-primary mt-3 justify-center disabled:opacity-60">
           {submitting ? "Creating account…" : "Create account"}
         </button>
       </form>

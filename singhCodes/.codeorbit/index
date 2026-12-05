@@ -1,19 +1,25 @@
 [
   {
     "path": "addition.js",
-    "hash": "e354d04a5f79fff05fc7ddc6909d7827a5af1cd581d7f5f1d7a5ade37edb13cc",
+    "hash": "142bc85081ce33b438296ce3fff63f110d5b8c7f7de334228956c74bd0060ada",
     "mode": "100644",
     "type": "blob"
   },
   {
     "path": "index.html",
-    "hash": "f5167001857b66e316bcf33adbf21a7008f89a4009ab61ac9025e060d9056941",
+    "hash": "654bc7cdad2d56d1810ba279d1d7cd0894def7df1d88fd33553356ff3f50678c",
     "mode": "100644",
     "type": "blob"
   },
   {
     "path": "index.js",
-    "hash": "f84d43d2a4a4843d5c80ff758b267df7087e2d371b1bbb1144af77866ce7e085",
+    "hash": "33f402d52e85521c90698bb71475b76bd083ca8637371b6e3c4b11951e3189e2",
+    "mode": "100644",
+    "type": "blob"
+  },
+  {
+    "path": "new.ts",
+    "hash": "c9d24f1d691bfbe2844ec5303b3cabeeeadaed8fdf110c6f74dc5938e589c6fc",
     "mode": "100644",
     "type": "blob"
   },

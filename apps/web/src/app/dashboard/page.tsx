@@ -33,14 +33,15 @@ export default function DashboardPage() {
   if (!session) return null;
 
   return (
-    <div>
-      <div className="flex items-center justify-between">
+    <div className="product-page">
+      <div className="product-heading">
         <div>
-          <p className="eyebrow">Mission control</p>
-          <h1 className="text-2xl font-semibold text-ink">Your repositories</h1>
+          <p className="eyebrow">Workspace</p>
+          <h1>Dashboard</h1>
+          <p>Keep your projects, activity, and releases in orbit.</p>
         </div>
         <button onClick={() => setShowCreate((v) => !v)} className="btn-primary">
-          New repository
+          + New repository
         </button>
       </div>
 
@@ -54,7 +55,7 @@ export default function DashboardPage() {
         />
       )}
 
-      <div className="mt-6 flex flex-col divide-y divide-border rounded-lg border border-border">
+      <div className="product-panel mt-6 flex flex-col divide-y divide-border">
         {repos === null && <p className="p-4 text-sm text-ink-muted">Loading…</p>}
         {repos?.length === 0 && (
           <p className="p-4 text-sm text-ink-muted">No repositories yet — create your first one above.</p>
@@ -63,10 +64,10 @@ export default function DashboardPage() {
           <Link
             key={repo.id}
             href={`/${repo.owner}/${repo.name}`}
-            className="flex items-center justify-between p-4 no-underline hover:bg-surface"
+            className="flex items-center justify-between p-5 no-underline hover:bg-surface"
           >
             <div>
-              <p className="font-mono text-sm text-amber">
+              <p className="font-mono text-sm text-cyan">
                 {repo.owner}/{repo.name}
               </p>
               {repo.description && <p className="mt-1 text-sm text-ink-muted">{repo.description}</p>}

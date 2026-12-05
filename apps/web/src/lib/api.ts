@@ -118,6 +118,20 @@ export interface PipelineSummary {
   createdAt: string;
 }
 
+export interface DeploymentSummary {
+  id: string;
+  projectId: string;
+  repositoryId: string;
+  commitHash: string;
+  branch: string;
+  environment: "development" | "preview" | "production";
+  status: "queued" | "building" | "running" | "succeeded" | "failed" | "cancelled";
+  liveUrl?: string;
+  createdAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+}
+
 export const api = {
   register: (input: { username: string; email: string; password: string }) =>
     request<{ user: UserSummary; accessToken: string; refreshToken: string }>(
@@ -204,4 +218,7 @@ export const api = {
 
   listPipelines: (owner: string, repo: string, token?: string) =>
     request<PipelineSummary[]>(`/api/repos/${owner}/${repo}/actions`, {}, token),
+
+  listDeployments: (owner: string, repo: string, token: string) =>
+    request<DeploymentSummary[]>(`/api/repos/${owner}/${repo}/deployments`, {}, token),
 };

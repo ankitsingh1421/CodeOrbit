@@ -3,7 +3,10 @@ import mongoose from "mongoose";
 import { loadEnv } from "./config/env.js";
 import { createMongoStores } from "./repositories/mongo/mongoStores.js";
 import { createEnqueuePipelineFn } from "./queue.js";
+import { createEnqueueDeploymentFn } from "./queue.js";
+import { createEnqueueDatabaseFn } from "./queue.js";
 import { createApp } from "./app.js";
+import { createRuntimeProxyServer } from "./runtimeProxy.js";
 
 /**
  * Production entrypoint: connect to MongoDB, build Mongo-backed stores and
@@ -19,10 +22,18 @@ async function main(): Promise<void> {
 
   const stores = createMongoStores();
   const enqueuePipeline = createEnqueuePipelineFn(env);
-  const app = createApp({ env, stores, enqueuePipeline });
+  const enqueueDeployment = createEnqueueDeploymentFn();
+  const enqueueDatabase = createEnqueueDatabaseFn();
+  const app = createApp({ env, stores, enqueuePipeline, enqueueDeployment, enqueueDatabase });
 
   app.listen(env.port, () => {
     console.log(`CodeOrbit API listening on http://localhost:${env.port}`);
+  });
+
+  const proxyPort = Number(process.env.CODEORBIT_PROXY_PORT ?? 4100);
+  const proxy = createRuntimeProxyServer(proxyPort);
+  proxy.listen(proxyPort, "0.0.0.0", () => {
+    console.log(`CodeOrbit runtime proxy listening on http://localhost:${proxyPort}`);
   });
 }
 

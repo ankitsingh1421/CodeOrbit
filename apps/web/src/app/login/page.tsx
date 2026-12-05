@@ -29,8 +29,9 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="mx-auto max-w-sm py-12">
-      <h1 className="text-2xl font-semibold text-ink">Log in</h1>
+    <div className="form-shell">
+      <p className="eyebrow">Welcome back</p>
+      <h1>Sign in to CodeOrbit</h1>
       <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4">
         <div>
           <label className="mb-1 block text-sm text-ink-muted">Username or email</label>
@@ -53,8 +54,8 @@ export default function LoginPage() {
           />
         </div>
         {error && <p className="text-sm text-coral">{error}</p>}
-        <button type="submit" disabled={submitting} className="btn-primary justify-center disabled:opacity-60">
-          {submitting ? "Logging in…" : "Log in"}
+        <button type="submit" disabled={submitting} className="btn-primary mt-3 justify-center disabled:opacity-60">
+          {submitting ? "Signing in…" : "Sign in"}
         </button>
       </form>
       <p className="mt-4 text-sm text-ink-muted">

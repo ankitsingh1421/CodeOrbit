@@ -1,8 +1,12 @@
 import { Queue } from "bullmq";
 import type { Env } from "./config/env.js";
 import type { EnqueueFn } from "./services/pipelineService.js";
+import type { EnqueueDeploymentFn } from "./services/deploymentService.js";
+import type { EnqueueDatabaseFn } from "./services/managedDatabaseService.js";
 
 export const PIPELINE_QUEUE_NAME = "codeorbit-pipeline-jobs";
+export const DEPLOYMENT_QUEUE_NAME = "codeorbit-deployment-jobs";
+export const DATABASE_QUEUE_NAME = "codeorbit-database-jobs";
 
 /**
  * Builds the real production enqueue function: pushes a job onto a BullMQ
@@ -28,9 +32,60 @@ export function createEnqueuePipelineFn(env: Env): EnqueueFn {
         storagePath: repo.storagePath,
         commitHash: pipeline.commitHash,
         branch: pipeline.branch,
+      }, {
+        jobId: `pipeline:${pipeline.id}`,
+        attempts: 2,
+        backoff: { type: "exponential", delay: 3000 },
+        removeOnComplete: 100,
+        removeOnFail: 100,
       });
     } catch (err) {
       console.error(`Failed to enqueue pipeline ${pipeline.id} (is Redis running?):`, (err as Error).message);
     }
+  };
+}
+
+export function createEnqueueDeploymentFn(): EnqueueDeploymentFn {
+  const redisUrl = process.env.REDIS_URL ?? "redis://localhost:6379";
+  const parsed = new URL(redisUrl);
+  const queue = new Queue(DEPLOYMENT_QUEUE_NAME, {
+    connection: { host: parsed.hostname, port: Number(parsed.port || 6379) },
+  });
+
+  return async (deployment, project, repository) => {
+    await queue.add("run-deployment", {
+      deploymentId: deployment.id,
+      projectId: project.id,
+      repositoryId: repository.id,
+      storagePath: repository.storagePath,
+      commitHash: deployment.commitHash,
+      branch: deployment.branch,
+      environment: deployment.environment,
+      config: deployment.config,
+      idempotencyKey: `deployment:${deployment.id}`,
+    }, {
+      jobId: `deployment:${deployment.id}`,
+      attempts: 3,
+      backoff: { type: "exponential", delay: 5000 },
+      removeOnComplete: 100,
+      removeOnFail: 100,
+    });
+  };
+}
+
+export function createEnqueueDatabaseFn(): EnqueueDatabaseFn {
+  const redisUrl = process.env.REDIS_URL ?? "redis://localhost:6379";
+  const parsed = new URL(redisUrl);
+  const queue = new Queue(DATABASE_QUEUE_NAME, {
+    connection: { host: parsed.hostname, port: Number(parsed.port || 6379) },
+  });
+  return async (database) => {
+    await queue.add("manage-database", database, {
+      jobId: `database:${database.id}:${database.status}`,
+      attempts: 3,
+      backoff: { type: "exponential", delay: 5000 },
+      removeOnComplete: 100,
+      removeOnFail: 100,
+    });
   };
 }

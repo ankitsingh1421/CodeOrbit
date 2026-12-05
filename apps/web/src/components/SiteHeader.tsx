@@ -1,44 +1,50 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 
 export function SiteHeader() {
   const { session, logout, loading } = useAuth();
+  const pathname = usePathname();
+  const isProduct = pathname !== "/";
 
   return (
-    <header className="border-b border-border">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
+    <header className={`site-header ${isProduct ? "site-header-product" : ""}`}>
+      <div className="site-header-inner">
         <Link href="/" className="flex items-center gap-2 no-underline">
           <OrbitMark />
-          <span className="font-display text-lg font-semibold tracking-tight text-ink">
-            CodeOrbit
-          </span>
+          <span className="wordmark">CodeOrbit</span>
         </Link>
 
-        <nav className="flex items-center gap-4 text-sm">
+        {!isProduct && (
+          <nav className="landing-nav">
+            <span>Platform <i /></span>
+            <span>Solutions <i /></span>
+            <span>Resources <i /></span>
+            <span>Open source <i /></span>
+            <span>Enterprise <i /></span>
+            <span>Pricing</span>
+          </nav>
+        )}
+
+        <nav className="header-actions">
           {!loading && session ? (
             <>
-              <Link href="/dashboard" className="text-ink-muted no-underline hover:text-ink">
-                Dashboard
+              <Link href="/dashboard" className="header-icon-link" title="Dashboard">⌂</Link>
+              <Link href={`/${session.user.username}`} className="avatar" title="Profile">
+                {session.user.username.slice(0, 1).toUpperCase()}
               </Link>
-              <Link
-                href={`/${session.user.username}`}
-                className="text-ink-muted no-underline hover:text-ink"
-              >
-                {session.user.username}
-              </Link>
-              <button onClick={logout} className="btn-secondary">
-                Log out
-              </button>
+              <button onClick={logout} className="header-link">Sign out</button>
             </>
           ) : (
             !loading && (
               <>
-                <Link href="/login" className="text-ink-muted no-underline hover:text-ink">
-                  Log in
+                <button className="search-button">Search <kbd>/</kbd></button>
+                <Link href="/login" className="header-link">
+                  Sign in
                 </Link>
-                <Link href="/register" className="btn-primary no-underline">
+                <Link href="/register" className="header-signup">
                   Sign up
                 </Link>
               </>
@@ -55,9 +61,9 @@ export function SiteHeader() {
  * path), rendered small enough to work as a favicon-scale mark. */
 function OrbitMark() {
   return (
-    <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden>
-      <circle cx="11" cy="11" r="8" stroke="#2A3348" strokeWidth="1.5" />
-      <circle cx="11" cy="3" r="2.5" fill="#F5A623" />
+    <svg className="orbit-mark" width="30" height="30" viewBox="0 0 30 30" fill="none" aria-hidden>
+      <circle cx="15" cy="15" r="11" stroke="currentColor" strokeWidth="2" />
+      <circle cx="15" cy="4" r="3.5" fill="currentColor" />
     </svg>
   );
 }

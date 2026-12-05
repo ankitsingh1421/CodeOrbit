@@ -10,3 +10,4 @@
 export const CODEORBIT_SHARED_VERSION = "0.2.0";
 
 export * from "./mongoModels.js";
+export * from "./secretCrypto.js";

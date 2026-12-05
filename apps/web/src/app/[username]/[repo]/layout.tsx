@@ -16,16 +16,17 @@ export default function RepoLayout({ children }: { children: React.ReactNode }) 
   const base = `/${params.username}/${params.repo}`;
 
   return (
-    <div>
-      <div className="mb-6 flex items-baseline gap-2">
+    <div className="product-page">
+      <div className="mb-7 flex items-baseline gap-2">
         <Link href={`/${params.username}`} className="text-ink-muted no-underline hover:text-ink">
           {params.username}
         </Link>
         <span className="text-ink-muted">/</span>
         <h1 className="font-mono text-xl font-medium text-ink">{params.repo}</h1>
+        <span className="badge bg-surface2 text-ink-muted">Public</span>
       </div>
 
-      <nav className="mb-6 flex gap-1 border-b border-border">
+      <nav className="product-tabs">
         {TABS.map((tab) => {
           const href = base + tab.href;
           const active = tab.href === "" ? pathname === base : pathname.startsWith(href);
@@ -35,8 +36,8 @@ export default function RepoLayout({ children }: { children: React.ReactNode }) 
               href={href}
               className={`border-b-2 px-3 py-2 text-sm no-underline transition-colors ${
                 active
-                  ? "border-amber text-ink"
-                  : "border-transparent text-ink-muted hover:text-ink"
+                  ? "active"
+                  : ""
               }`}
             >
               {tab.label}

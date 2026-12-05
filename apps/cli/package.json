@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@codeorbit/git-engine": "*",
+    "@codeorbit/config": "*",
     "@codeorbit/types": "*",
     "commander": "^12.1.0"
   },
