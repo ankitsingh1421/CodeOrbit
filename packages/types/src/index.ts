@@ -66,3 +66,64 @@ export interface ApiErrorBody {
   error: { code: string; message: string };
 }
 
+// ---------------------------------------------------------------------------
+// Deployment platform domain types (Phase 1).
+// ---------------------------------------------------------------------------
+
+export type DeploymentFramework =
+  | "nextjs"
+  | "react"
+  | "node"
+  | "static"
+  | "docker"
+  | "python"
+  | "vue"
+  | "angular"
+  | "unknown";
+
+export type DeploymentEnvironment = "development" | "preview" | "production";
+
+export type DeploymentStatus =
+  | "queued"
+  | "building"
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "cancelled";
+
+export interface DeploymentConfig {
+  framework: DeploymentFramework;
+  installCommand: string;
+  buildCommand: string;
+  startCommand: string;
+  outputDirectory: string;
+  nodeVersion: string;
+  environment: DeploymentEnvironment;
+}
+
+export interface DeploymentProject {
+  id: string;
+  repositoryId: string;
+  name: string;
+  slug: string;
+  framework: DeploymentFramework;
+  config: DeploymentConfig;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DeploymentRevision {
+  id: string;
+  projectId: string;
+  repositoryId: string;
+  commitHash: string;
+  branch: string;
+  environment: DeploymentEnvironment;
+  status: DeploymentStatus;
+  config: DeploymentConfig;
+  createdAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+  liveUrl?: string;
+}
+

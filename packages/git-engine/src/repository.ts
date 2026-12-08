@@ -68,7 +68,6 @@ export async function initRepository(workdir: string): Promise<RepoPaths> {
  */
 export async function discoverRepository(startDir: string): Promise<RepoPaths> {
   let dir = path.resolve(startDir);
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     const candidate = path.join(dir, CODEORBIT_DIR_NAME);
     if (await exists(candidate)) {

@@ -75,6 +75,7 @@ export interface PullRequestRecord {
   createdAt: string;
   updatedAt: string;
   mergeCommitHash?: string;
+  previewDeploymentId?: string;
 }
 
 export interface PipelineRecord {
@@ -139,6 +140,166 @@ export interface PipelineStore {
   findById(id: string): Promise<PipelineRecord | null>;
 }
 
+export type DeploymentFramework =
+  | "nextjs"
+  | "react"
+  | "node"
+  | "static"
+  | "docker"
+  | "python"
+  | "vue"
+  | "angular"
+  | "unknown";
+export type DeploymentEnvironment = "development" | "preview" | "production";
+export type DeploymentStatus = "queued" | "building" | "running" | "succeeded" | "failed" | "cancelled";
+
+export interface DeploymentConfigRecord {
+  framework: DeploymentFramework;
+  installCommand: string;
+  buildCommand: string;
+  startCommand: string;
+  outputDirectory: string;
+  nodeVersion: string;
+  environment: DeploymentEnvironment;
+}
+
+export interface DeploymentProjectRecord {
+  id: string;
+  repositoryId: string;
+  name: string;
+  slug: string;
+  framework: DeploymentFramework;
+  config: DeploymentConfigRecord;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DeploymentRecord {
+  id: string;
+  projectId: string;
+  repositoryId: string;
+  commitHash: string;
+  branch: string;
+  environment: DeploymentEnvironment;
+  status: DeploymentStatus;
+  config: DeploymentConfigRecord;
+  createdAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+  liveUrl?: string;
+  runtimeContainerId?: string;
+}
+
+export interface DomainRecord {
+  id: string;
+  projectId: string;
+  domain: string;
+  verified: boolean;
+  verificationToken: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DomainStore {
+  create(domain: Omit<DomainRecord, "id" | "createdAt" | "updatedAt">): Promise<DomainRecord>;
+  listByProject(projectId: string): Promise<DomainRecord[]>;
+  findByProjectAndDomain(projectId: string, domain: string): Promise<DomainRecord | null>;
+  update(id: string, patch: Partial<DomainRecord>): Promise<DomainRecord | null>;
+  delete(id: string): Promise<void>;
+}
+
+export interface ManagedDatabaseRecord {
+  id: string;
+  projectId: string;
+  repositoryId: string;
+  environment: DeploymentEnvironment;
+  name: string;
+  engine: "postgres";
+  status: "queued" | "running" | "failed" | "stopped";
+  host?: string;
+  port?: number;
+  databaseName: string;
+  username: string;
+  ciphertext?: string;
+  iv?: string;
+  authTag?: string;
+  containerId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ManagedDatabaseStore {
+  create(database: Omit<ManagedDatabaseRecord, "id" | "createdAt" | "updatedAt">): Promise<ManagedDatabaseRecord>;
+  listByRepository(repositoryId: string): Promise<ManagedDatabaseRecord[]>;
+  findById(id: string): Promise<ManagedDatabaseRecord | null>;
+  update(id: string, patch: Partial<ManagedDatabaseRecord>): Promise<ManagedDatabaseRecord | null>;
+  delete(id: string): Promise<void>;
+}
+
+export interface DeploymentProjectStore {
+  create(project: Omit<DeploymentProjectRecord, "id" | "createdAt" | "updatedAt">): Promise<DeploymentProjectRecord>;
+  findByRepositoryAndName(repositoryId: string, name: string): Promise<DeploymentProjectRecord | null>;
+  findByRepository(repositoryId: string): Promise<DeploymentProjectRecord[]>;
+  update(id: string, patch: Partial<DeploymentProjectRecord>): Promise<DeploymentProjectRecord | null>;
+}
+
+export interface DeploymentStore {
+  create(deployment: Omit<DeploymentRecord, "id" | "createdAt">): Promise<DeploymentRecord>;
+  listByRepository(repositoryId: string): Promise<DeploymentRecord[]>;
+  listByProject(projectId: string): Promise<DeploymentRecord[]>;
+  findById(id: string): Promise<DeploymentRecord | null>;
+  update(id: string, patch: Partial<DeploymentRecord>): Promise<DeploymentRecord | null>;
+}
+
+export interface DeploymentEnvironmentVariableRecord {
+  id: string;
+  projectId: string;
+  environment: DeploymentEnvironment;
+  key: string;
+  ciphertext: string;
+  iv: string;
+  authTag: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DeploymentEnvironmentVariableStore {
+  upsert(
+    variable: Omit<DeploymentEnvironmentVariableRecord, "id" | "createdAt" | "updatedAt">,
+  ): Promise<DeploymentEnvironmentVariableRecord>;
+  list(projectId: string, environment: DeploymentEnvironment): Promise<DeploymentEnvironmentVariableRecord[]>;
+  find(projectId: string, environment: DeploymentEnvironment, key: string): Promise<DeploymentEnvironmentVariableRecord | null>;
+  remove(projectId: string, environment: DeploymentEnvironment, key: string): Promise<void>;
+}
+
+export interface DeploymentLogRecord {
+  id: string;
+  deploymentId: string;
+  stream: "stdout" | "stderr" | "system";
+  content: string;
+  createdAt: string;
+}
+
+export interface DeploymentLogStore {
+  append(deploymentId: string, stream: DeploymentLogRecord["stream"], content: string): Promise<DeploymentLogRecord>;
+  list(deploymentId: string): Promise<DeploymentLogRecord[]>;
+}
+
+export interface DeploymentArtifactRecord {
+  id: string;
+  deploymentId: string;
+  name: string;
+  type: "image" | "archive" | "directory";
+  reference: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export interface DeploymentArtifactStore {
+  create(artifact: Omit<DeploymentArtifactRecord, "id" | "createdAt">): Promise<DeploymentArtifactRecord>;
+  list(deploymentId: string): Promise<DeploymentArtifactRecord[]>;
+}
+
 /** Bundled so services/routes can take one `stores` object instead of
  * seven separate constructor parameters. */
 export interface Stores {
@@ -149,4 +310,11 @@ export interface Stores {
   issues: IssueStore;
   pullRequests: PullRequestStore;
   pipelines: PipelineStore;
+  deploymentProjects: DeploymentProjectStore;
+  deployments: DeploymentStore;
+  deploymentEnvironmentVariables: DeploymentEnvironmentVariableStore;
+  deploymentLogs: DeploymentLogStore;
+  deploymentArtifacts: DeploymentArtifactStore;
+  domains: DomainStore;
+  managedDatabases: ManagedDatabaseStore;
 }

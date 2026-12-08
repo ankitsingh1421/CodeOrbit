@@ -2,6 +2,9 @@ import { merge } from "@codeorbit/git-engine";
 import { green, yellow, red, gray } from "../utils/colors.js";
 import { requireRepository, fail } from "../utils/context.js";
 
+declare const console: { log(message?: unknown, ...optionalParams: unknown[]): void };
+declare const process: { exitCode?: number };
+
 export async function mergeCommand(branch: string): Promise<void> {
   const paths = await requireRepository();
   try {

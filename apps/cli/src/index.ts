@@ -21,13 +21,29 @@ import { pushCommand } from "./commands/push.js";
 import { pullCommand } from "./commands/pull.js";
 import { fetchCommand } from "./commands/fetch.js";
 import { loginCommand, logoutCommand, whoamiCommand } from "./commands/auth.js";
+import { deployCommand } from "./commands/deploy.js";
+import { envListCommand, envSetCommand, envRemoveCommand, envPullCommand } from "./commands/env.js";
+import {
+  deploymentsListCommand,
+  deploymentsLogsCommand,
+  deploymentsRollbackCommand,
+  deploymentsCancelCommand,
+  domainsListCommand,
+  domainsAddCommand,
+  domainsVerifyCommand,
+  domainsRemoveCommand,
+  monitorCommand,
+  deploymentsRestartCommand,
+  deploymentsOpenCommand,
+} from "./commands/deployments.js";
+import { databasesListCommand, databasesCreateCommand } from "./commands/databases.js";
 
 const ORBIT_VERSION = "0.2.0";
 
 const program = new Command();
 program
   .name("orbit")
-  .description("CodeOrbit's Git-like version control CLI")
+  .description("CodeOrbit's  version control CLI")
   .version(ORBIT_VERSION);
 
 program.command("init").description("Create an empty CodeOrbit repository").action(initCommand);
@@ -144,6 +160,101 @@ program
 program.command("login").description("Log in to a CodeOrbit server").option("--server <url>").action(loginCommand);
 program.command("logout").description("Log out of the CodeOrbit server").action(logoutCommand);
 program.command("whoami").description("Show the currently logged-in user").action(whoamiCommand);
+
+program
+  .command("deploy")
+  .description("Create a CodeOrbit deployment revision for the current commit")
+  .argument("<project>")
+  .option("-e, --environment <environment>", "development, preview, or production", "production")
+  .action((project: string, opts: { environment?: string }) => deployCommand(project, opts));
+
+const env = program.command("env").description("Manage deployment environment variables");
+env.command("list")
+  .argument("<project>")
+  .option("-e, --environment <environment>", "development, preview, or production", "production")
+  .action((project: string, opts: { environment?: string }) => envListCommand(project, opts));
+env.command("set")
+  .argument("<project>")
+  .argument("<key>")
+  .option("-e, --environment <environment>", "development, preview, or production", "production")
+  .action((project: string, key: string, opts: { environment?: string }) => envSetCommand(project, key, opts));
+env.command("remove")
+  .argument("<project>")
+  .argument("<key>")
+  .option("-e, --environment <environment>", "development, preview, or production", "production")
+  .action((project: string, key: string, opts: { environment?: string }) => envRemoveCommand(project, key, opts));
+env.command("pull")
+  .argument("<project>")
+  .option("-e, --environment <environment>", "development, preview, or production", "production")
+  .action((project: string, opts: { environment?: string }) => envPullCommand(project, opts));
+
+const deployments = program.command("deployments").description("List deployment revisions and logs");
+deployments.command("list").action(() => deploymentsListCommand());
+deployments.command("logs")
+  .argument("<deployment-id>")
+  .action((deploymentId: string) => deploymentsLogsCommand(deploymentId));
+deployments.command("rollback")
+  .argument("<deployment-id>")
+  .action((deploymentId: string) => deploymentsRollbackCommand(deploymentId));
+deployments.command("cancel")
+  .argument("<deployment-id>")
+  .action((deploymentId: string) => deploymentsCancelCommand(deploymentId));
+deployments.command("restart")
+  .argument("<deployment-id>")
+  .action((deploymentId: string) => deploymentsRestartCommand(deploymentId));
+deployments.command("open")
+  .argument("<deployment-id>")
+  .action((deploymentId: string) => deploymentsOpenCommand(deploymentId));
+
+const deployment = program.command("deployment").description("Inspect and manage one deployment");
+deployment.command("list").action(() => deploymentsListCommand());
+deployment.command("inspect")
+  .argument("<deployment-id>")
+  .action((deploymentId: string) => monitorCommand(deploymentId));
+deployment.command("logs")
+  .argument("<deployment-id>")
+  .action((deploymentId: string) => deploymentsLogsCommand(deploymentId));
+deployment.command("cancel")
+  .argument("<deployment-id>")
+  .action((deploymentId: string) => deploymentsCancelCommand(deploymentId));
+deployment.command("restart")
+  .argument("<deployment-id>")
+  .action((deploymentId: string) => deploymentsRestartCommand(deploymentId));
+deployment.command("rollback")
+  .argument("<deployment-id>")
+  .action((deploymentId: string) => deploymentsRollbackCommand(deploymentId));
+deployment.command("open")
+  .argument("<deployment-id>")
+  .action((deploymentId: string) => deploymentsOpenCommand(deploymentId));
+
+const domains = program.command("domains").description("Manage custom deployment domains");
+domains.command("list")
+  .argument("<project>")
+  .action((project: string) => domainsListCommand(project));
+domains.command("add")
+  .argument("<project>")
+  .argument("<domain>")
+  .action((project: string, domainName: string) => domainsAddCommand(project, domainName));
+domains.command("verify")
+  .argument("<project>")
+  .argument("<domain-id>")
+  .action((project: string, domainId: string) => domainsVerifyCommand(project, domainId));
+domains.command("remove")
+  .argument("<project>")
+  .argument("<domain-id>")
+  .action((project: string, domainId: string) => domainsRemoveCommand(project, domainId));
+
+program.command("monitor")
+  .argument("<deployment-id>")
+  .action((deploymentId: string) => monitorCommand(deploymentId));
+
+const databases = program.command("databases").description("Manage local PostgreSQL databases");
+databases.command("list").action(() => databasesListCommand());
+databases.command("create")
+  .argument("<project>")
+  .argument("<name>")
+  .option("-e, --environment <environment>", "development, preview, or production", "production")
+  .action((project: string, name: string, opts: { environment?: string }) => databasesCreateCommand(project, name, opts));
 
 program.parseAsync(process.argv).catch((err: Error) => {
   console.error(err.message);

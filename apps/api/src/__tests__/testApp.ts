@@ -25,6 +25,7 @@ export async function buildTestApp(): Promise<{ app: Express; storageRoot: strin
     jwtRefreshExpiresInDays: 7,
     storageRoot,
     corsOrigin: "http://localhost:3000",
+    secretEncryptionKey: Buffer.alloc(32, 7).toString("base64"),
   };
   const stores = createMemoryStores();
   const app = createApp({ env, stores, enqueuePipeline: () => undefined });

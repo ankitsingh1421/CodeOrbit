@@ -12,6 +12,12 @@ export class PullRequestError extends Error {
   }
 }
 
+export type PreviewDeploymentFn = (
+  repository: RepositoryRecord,
+  sourceBranch: string,
+  sourceHash: string,
+) => Promise<string | null>;
+
 /**
  * Pull request service. Create/list/get are plain CRUD over MongoDB;
  * merging a PR is where this gets interesting — it delegates to the SAME
@@ -25,7 +31,11 @@ export class PullRequestError extends Error {
  * educational deployment, but a production system would run merge against
  * objects only, without touching a working-directory copy on the server.
  */
-export function createPullRequestService(stores: Stores, repoService: RepoService) {
+export function createPullRequestService(
+  stores: Stores,
+  repoService: RepoService,
+  enqueuePreview?: PreviewDeploymentFn,
+) {
   async function createPullRequest(
     repo: RepositoryRecord,
     authorId: string,
@@ -44,7 +54,7 @@ export function createPullRequestService(stores: Stores, repoService: RepoServic
       throw new PullRequestError(`Target branch '${input.targetBranch}' not found.`, "BRANCH_NOT_FOUND", 404);
     }
 
-    return stores.pullRequests.create({
+    const pr = await stores.pullRequests.create({
       repositoryId: repo.id,
       title: input.title.trim(),
       body: input.body ?? "",
@@ -52,6 +62,13 @@ export function createPullRequestService(stores: Stores, repoService: RepoServic
       sourceBranch: input.sourceBranch,
       targetBranch: input.targetBranch,
     });
+    if (enqueuePreview) {
+      const previewDeploymentId = await enqueuePreview(repo, input.sourceBranch, sourceHash);
+      if (previewDeploymentId) {
+        return (await stores.pullRequests.update(pr.id, { previewDeploymentId })) ?? pr;
+      }
+    }
+    return pr;
   }
 
   async function listPullRequests(repo: RepositoryRecord): Promise<PullRequestRecord[]> {
@@ -71,6 +88,12 @@ export function createPullRequestService(stores: Stores, repoService: RepoServic
     }
     const updated = await stores.pullRequests.update(pr.id, { state: "closed" });
     if (!updated) throw new PullRequestError("Pull request not found.", "PR_NOT_FOUND", 404);
+    if (pr.previewDeploymentId) {
+      await stores.deployments.update(pr.previewDeploymentId, {
+        status: "cancelled",
+        finishedAt: new Date().toISOString(),
+      });
+    }
     return updated;
   }
 
@@ -104,6 +127,12 @@ export function createPullRequestService(stores: Stores, repoService: RepoServic
       mergeCommitHash,
     });
     if (!updated) throw new PullRequestError("Pull request not found.", "PR_NOT_FOUND", 404);
+    if (pr.previewDeploymentId) {
+      await stores.deployments.update(pr.previewDeploymentId, {
+        status: "cancelled",
+        finishedAt: new Date().toISOString(),
+      });
+    }
     return updated;
   }
 

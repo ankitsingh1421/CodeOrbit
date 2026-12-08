@@ -16,6 +16,20 @@ import type {
   PullRequestRecord,
   PipelineStore,
   PipelineRecord,
+  DeploymentProjectStore,
+  DeploymentProjectRecord,
+  DeploymentStore,
+  DeploymentRecord,
+  DeploymentEnvironmentVariableStore,
+  DeploymentEnvironmentVariableRecord,
+  DeploymentLogStore,
+  DeploymentLogRecord,
+  DeploymentArtifactStore,
+  DeploymentArtifactRecord,
+  DomainStore,
+  DomainRecord,
+  ManagedDatabaseStore,
+  ManagedDatabaseRecord,
 } from "../interfaces.js";
 
 /**
@@ -229,6 +243,239 @@ class MemoryPipelineStore implements PipelineStore {
   }
 }
 
+class MemoryDeploymentProjectStore implements DeploymentProjectStore {
+  private byId = new Map<string, DeploymentProjectRecord>();
+
+  async create(
+    project: Omit<DeploymentProjectRecord, "id" | "createdAt" | "updatedAt">,
+  ): Promise<DeploymentProjectRecord> {
+    const now = new Date().toISOString();
+    const record: DeploymentProjectRecord = { ...project, id: randomUUID(), createdAt: now, updatedAt: now };
+    this.byId.set(record.id, record);
+    return record;
+  }
+
+  async findByRepositoryAndName(repositoryId: string, name: string): Promise<DeploymentProjectRecord | null> {
+    for (const project of this.byId.values()) {
+      if (project.repositoryId === repositoryId && project.name === name) return project;
+    }
+    return null;
+  }
+
+  async findByRepository(repositoryId: string): Promise<DeploymentProjectRecord[]> {
+    return [...this.byId.values()].filter((project) => project.repositoryId === repositoryId);
+  }
+
+  async update(id: string, patch: Partial<DeploymentProjectRecord>): Promise<DeploymentProjectRecord | null> {
+    const existing = this.byId.get(id);
+    if (!existing) return null;
+    const updated = { ...existing, ...patch, updatedAt: new Date().toISOString() };
+    this.byId.set(id, updated);
+    return updated;
+  }
+}
+
+class MemoryDeploymentStore implements DeploymentStore {
+  private byId = new Map<string, DeploymentRecord>();
+
+  async create(deployment: Omit<DeploymentRecord, "id" | "createdAt">): Promise<DeploymentRecord> {
+    const record: DeploymentRecord = {
+      ...deployment,
+      id: randomUUID(),
+      createdAt: new Date().toISOString(),
+    };
+    this.byId.set(record.id, record);
+    return record;
+  }
+
+  async listByRepository(repositoryId: string): Promise<DeploymentRecord[]> {
+    return [...this.byId.values()]
+      .filter((deployment) => deployment.repositoryId === repositoryId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async listByProject(projectId: string): Promise<DeploymentRecord[]> {
+    return [...this.byId.values()]
+      .filter((deployment) => deployment.projectId === projectId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async findById(id: string): Promise<DeploymentRecord | null> {
+    return this.byId.get(id) ?? null;
+  }
+
+  async update(id: string, patch: Partial<DeploymentRecord>): Promise<DeploymentRecord | null> {
+    const existing = this.byId.get(id);
+    if (!existing) return null;
+    const updated = { ...existing, ...patch };
+    this.byId.set(id, updated);
+    return updated;
+  }
+}
+
+class MemoryDeploymentEnvironmentVariableStore implements DeploymentEnvironmentVariableStore {
+  private byId = new Map<string, DeploymentEnvironmentVariableRecord>();
+
+  async upsert(
+    variable: Omit<DeploymentEnvironmentVariableRecord, "id" | "createdAt" | "updatedAt">,
+  ): Promise<DeploymentEnvironmentVariableRecord> {
+    const existing = [...this.byId.values()].find(
+      (item) =>
+        item.projectId === variable.projectId &&
+        item.environment === variable.environment &&
+        item.key === variable.key,
+    );
+    const now = new Date().toISOString();
+    const record: DeploymentEnvironmentVariableRecord = existing
+      ? { ...existing, ...variable, updatedAt: now }
+      : { ...variable, id: randomUUID(), createdAt: now, updatedAt: now };
+    this.byId.set(record.id, record);
+    return record;
+  }
+
+  async list(
+    projectId: string,
+    environment: DeploymentEnvironmentVariableRecord["environment"],
+  ): Promise<DeploymentEnvironmentVariableRecord[]> {
+    return [...this.byId.values()].filter(
+      (item) => item.projectId === projectId && item.environment === environment,
+    );
+  }
+
+  async find(
+    projectId: string,
+    environment: DeploymentEnvironmentVariableRecord["environment"],
+    key: string,
+  ): Promise<DeploymentEnvironmentVariableRecord | null> {
+    return (
+      [...this.byId.values()].find(
+        (item) => item.projectId === projectId && item.environment === environment && item.key === key,
+      ) ?? null
+    );
+  }
+
+  async remove(
+    projectId: string,
+    environment: DeploymentEnvironmentVariableRecord["environment"],
+    key: string,
+  ): Promise<void> {
+    const item = await this.find(projectId, environment, key);
+    if (item) this.byId.delete(item.id);
+  }
+}
+
+class MemoryDeploymentLogStore implements DeploymentLogStore {
+  private byId = new Map<string, DeploymentLogRecord>();
+
+  async append(
+    deploymentId: string,
+    stream: DeploymentLogRecord["stream"],
+    content: string,
+  ): Promise<DeploymentLogRecord> {
+    const record: DeploymentLogRecord = {
+      id: randomUUID(),
+      deploymentId,
+      stream,
+      content,
+      createdAt: new Date().toISOString(),
+    };
+    this.byId.set(record.id, record);
+    return record;
+  }
+
+  async list(deploymentId: string): Promise<DeploymentLogRecord[]> {
+    return [...this.byId.values()]
+      .filter((item) => item.deploymentId === deploymentId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+}
+
+class MemoryDeploymentArtifactStore implements DeploymentArtifactStore {
+  private byId = new Map<string, DeploymentArtifactRecord>();
+
+  async create(
+    artifact: Omit<DeploymentArtifactRecord, "id" | "createdAt">,
+  ): Promise<DeploymentArtifactRecord> {
+    const record: DeploymentArtifactRecord = {
+      ...artifact,
+      id: randomUUID(),
+      createdAt: new Date().toISOString(),
+    };
+    this.byId.set(record.id, record);
+    return record;
+  }
+
+  async list(deploymentId: string): Promise<DeploymentArtifactRecord[]> {
+    return [...this.byId.values()].filter((item) => item.deploymentId === deploymentId);
+  }
+}
+
+class MemoryDomainStore implements DomainStore {
+  private byId = new Map<string, DomainRecord>();
+
+  async create(domain: Omit<DomainRecord, "id" | "createdAt" | "updatedAt">): Promise<DomainRecord> {
+    const now = new Date().toISOString();
+    const record: DomainRecord = { ...domain, id: randomUUID(), createdAt: now, updatedAt: now };
+    this.byId.set(record.id, record);
+    return record;
+  }
+
+  async listByProject(projectId: string): Promise<DomainRecord[]> {
+    return [...this.byId.values()].filter((domain) => domain.projectId === projectId);
+  }
+
+  async findByProjectAndDomain(projectId: string, domain: string): Promise<DomainRecord | null> {
+    return (
+      [...this.byId.values()].find(
+        (item) => item.projectId === projectId && item.domain.toLowerCase() === domain.toLowerCase(),
+      ) ?? null
+    );
+  }
+
+  async update(id: string, patch: Partial<DomainRecord>): Promise<DomainRecord | null> {
+    const existing = this.byId.get(id);
+    if (!existing) return null;
+    const updated = { ...existing, ...patch, updatedAt: new Date().toISOString() };
+    this.byId.set(id, updated);
+    return updated;
+  }
+
+  async delete(id: string): Promise<void> {
+    this.byId.delete(id);
+  }
+}
+
+class MemoryManagedDatabaseStore implements ManagedDatabaseStore {
+  private byId = new Map<string, ManagedDatabaseRecord>();
+
+  async create(database: Omit<ManagedDatabaseRecord, "id" | "createdAt" | "updatedAt">): Promise<ManagedDatabaseRecord> {
+    const now = new Date().toISOString();
+    const record: ManagedDatabaseRecord = { ...database, id: randomUUID(), createdAt: now, updatedAt: now };
+    this.byId.set(record.id, record);
+    return record;
+  }
+
+  async listByRepository(repositoryId: string): Promise<ManagedDatabaseRecord[]> {
+    return [...this.byId.values()].filter((database) => database.repositoryId === repositoryId);
+  }
+
+  async findById(id: string): Promise<ManagedDatabaseRecord | null> {
+    return this.byId.get(id) ?? null;
+  }
+
+  async update(id: string, patch: Partial<ManagedDatabaseRecord>): Promise<ManagedDatabaseRecord | null> {
+    const existing = this.byId.get(id);
+    if (!existing) return null;
+    const updated = { ...existing, ...patch, updatedAt: new Date().toISOString() };
+    this.byId.set(id, updated);
+    return updated;
+  }
+
+  async delete(id: string): Promise<void> {
+    this.byId.delete(id);
+  }
+}
+
 export function createMemoryStores(): Stores {
   return {
     users: new MemoryUserStore(),
@@ -238,5 +485,12 @@ export function createMemoryStores(): Stores {
     issues: new MemoryIssueStore(),
     pullRequests: new MemoryPullRequestStore(),
     pipelines: new MemoryPipelineStore(),
+    deploymentProjects: new MemoryDeploymentProjectStore(),
+    deployments: new MemoryDeploymentStore(),
+    deploymentEnvironmentVariables: new MemoryDeploymentEnvironmentVariableStore(),
+    deploymentLogs: new MemoryDeploymentLogStore(),
+    deploymentArtifacts: new MemoryDeploymentArtifactStore(),
+    domains: new MemoryDomainStore(),
+    managedDatabases: new MemoryManagedDatabaseStore(),
   };
 }

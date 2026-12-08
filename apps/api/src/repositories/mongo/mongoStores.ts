@@ -15,6 +15,20 @@ import type {
   PullRequestRecord,
   PipelineStore,
   PipelineRecord,
+  DeploymentProjectStore,
+  DeploymentProjectRecord,
+  DeploymentStore,
+  DeploymentRecord,
+  DeploymentEnvironmentVariableStore,
+  DeploymentEnvironmentVariableRecord,
+  DeploymentLogStore,
+  DeploymentLogRecord,
+  DeploymentArtifactStore,
+  DeploymentArtifactRecord,
+  DomainStore,
+  DomainRecord,
+  ManagedDatabaseStore,
+  ManagedDatabaseRecord,
 } from "../interfaces.js";
 import {
   UserModel,
@@ -24,6 +38,13 @@ import {
   IssueModel,
   PullRequestModel,
   PipelineModel,
+  DeploymentProjectModel,
+  DeploymentModel,
+  DeploymentEnvironmentVariableModel,
+  DeploymentLogModel,
+  DeploymentArtifactModel,
+  DomainModel,
+  ManagedDatabaseModel,
 } from "@codeorbit/shared";
 
 /**
@@ -224,6 +245,7 @@ function toPrRecord(doc: any): PullRequestRecord {
     targetBranch: doc.targetBranch,
     state: doc.state,
     mergeCommitHash: doc.mergeCommitHash,
+    previewDeploymentId: doc.previewDeploymentId,
     createdAt: doc.createdAt?.toISOString?.() ?? new Date().toISOString(),
     updatedAt: doc.updatedAt?.toISOString?.() ?? new Date().toISOString(),
   };
@@ -262,6 +284,301 @@ function toPipelineRecord(doc: any): PipelineRecord {
   };
 }
 
+class MongoDeploymentProjectStore implements DeploymentProjectStore {
+  async create(
+    project: Omit<DeploymentProjectRecord, "id" | "createdAt" | "updatedAt">,
+  ): Promise<DeploymentProjectRecord> {
+    const doc = await DeploymentProjectModel.create(project);
+    return toDeploymentProjectRecord(doc);
+  }
+
+  async findByRepositoryAndName(repositoryId: string, name: string): Promise<DeploymentProjectRecord | null> {
+    const doc = await DeploymentProjectModel.findOne({ repositoryId, name });
+    return doc ? toDeploymentProjectRecord(doc) : null;
+  }
+
+  async findByRepository(repositoryId: string): Promise<DeploymentProjectRecord[]> {
+    const docs = await DeploymentProjectModel.find({ repositoryId }).sort({ createdAt: -1 });
+    return docs.map(toDeploymentProjectRecord);
+  }
+
+  async update(id: string, patch: Partial<DeploymentProjectRecord>): Promise<DeploymentProjectRecord | null> {
+    const doc = await DeploymentProjectModel.findByIdAndUpdate(id, patch, { new: true });
+    return doc ? toDeploymentProjectRecord(doc) : null;
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toDeploymentProjectRecord(doc: any): DeploymentProjectRecord {
+  return {
+    id: doc._id.toString(),
+    repositoryId: doc.repositoryId.toString(),
+    name: doc.name,
+    slug: doc.slug,
+    framework: doc.framework,
+    config: {
+      framework: doc.config.framework,
+      installCommand: doc.config.installCommand ?? "",
+      buildCommand: doc.config.buildCommand ?? "",
+      startCommand: doc.config.startCommand ?? "",
+      outputDirectory: doc.config.outputDirectory ?? ".",
+      nodeVersion: doc.config.nodeVersion ?? "22",
+      environment: doc.config.environment,
+    },
+    createdAt: doc.createdAt?.toISOString?.() ?? new Date().toISOString(),
+    updatedAt: doc.updatedAt?.toISOString?.() ?? new Date().toISOString(),
+  };
+}
+
+class MongoDeploymentStore implements DeploymentStore {
+  async create(deployment: Omit<DeploymentRecord, "id" | "createdAt">): Promise<DeploymentRecord> {
+    const doc = await DeploymentModel.create(deployment);
+    return toDeploymentRecord(doc);
+  }
+
+  async listByRepository(repositoryId: string): Promise<DeploymentRecord[]> {
+    const docs = await DeploymentModel.find({ repositoryId }).sort({ createdAt: -1 });
+    return docs.map(toDeploymentRecord);
+  }
+
+  async listByProject(projectId: string): Promise<DeploymentRecord[]> {
+    const docs = await DeploymentModel.find({ projectId }).sort({ createdAt: -1 });
+    return docs.map(toDeploymentRecord);
+  }
+
+  async findById(id: string): Promise<DeploymentRecord | null> {
+    const doc = await DeploymentModel.findById(id);
+    return doc ? toDeploymentRecord(doc) : null;
+  }
+
+  async update(id: string, patch: Partial<DeploymentRecord>): Promise<DeploymentRecord | null> {
+    const doc = await DeploymentModel.findByIdAndUpdate(id, patch, { new: true });
+    return doc ? toDeploymentRecord(doc) : null;
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toDeploymentRecord(doc: any): DeploymentRecord {
+  return {
+    id: doc._id.toString(),
+    projectId: doc.projectId.toString(),
+    repositoryId: doc.repositoryId.toString(),
+    commitHash: doc.commitHash,
+    branch: doc.branch,
+    environment: doc.environment,
+    status: doc.status,
+    config: {
+      framework: doc.config.framework,
+      installCommand: doc.config.installCommand ?? "",
+      buildCommand: doc.config.buildCommand ?? "",
+      startCommand: doc.config.startCommand ?? "",
+      outputDirectory: doc.config.outputDirectory ?? ".",
+      nodeVersion: doc.config.nodeVersion ?? "22",
+      environment: doc.config.environment,
+    },
+    createdAt: doc.createdAt?.toISOString?.() ?? new Date().toISOString(),
+    startedAt: doc.startedAt?.toISOString?.(),
+    finishedAt: doc.finishedAt?.toISOString?.(),
+    liveUrl: doc.liveUrl,
+    runtimeContainerId: doc.runtimeContainerId,
+  };
+}
+
+class MongoDeploymentEnvironmentVariableStore implements DeploymentEnvironmentVariableStore {
+  async upsert(
+    variable: Omit<DeploymentEnvironmentVariableRecord, "id" | "createdAt" | "updatedAt">,
+  ): Promise<DeploymentEnvironmentVariableRecord> {
+    const doc = await DeploymentEnvironmentVariableModel.findOneAndUpdate(
+      { projectId: variable.projectId, environment: variable.environment, key: variable.key },
+      variable,
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    );
+    return toDeploymentEnvironmentVariableRecord(doc);
+  }
+
+  async list(
+    projectId: string,
+    environment: DeploymentEnvironmentVariableRecord["environment"],
+  ): Promise<DeploymentEnvironmentVariableRecord[]> {
+    const docs = await DeploymentEnvironmentVariableModel.find({ projectId, environment }).sort({ key: 1 });
+    return docs.map(toDeploymentEnvironmentVariableRecord);
+  }
+
+  async find(
+    projectId: string,
+    environment: DeploymentEnvironmentVariableRecord["environment"],
+    key: string,
+  ): Promise<DeploymentEnvironmentVariableRecord | null> {
+    const doc = await DeploymentEnvironmentVariableModel.findOne({ projectId, environment, key });
+    return doc ? toDeploymentEnvironmentVariableRecord(doc) : null;
+  }
+
+  async remove(
+    projectId: string,
+    environment: DeploymentEnvironmentVariableRecord["environment"],
+    key: string,
+  ): Promise<void> {
+    await DeploymentEnvironmentVariableModel.findOneAndDelete({ projectId, environment, key });
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toDeploymentEnvironmentVariableRecord(doc: any): DeploymentEnvironmentVariableRecord {
+  return {
+    id: doc._id.toString(),
+    projectId: doc.projectId.toString(),
+    environment: doc.environment,
+    key: doc.key,
+    ciphertext: doc.ciphertext,
+    iv: doc.iv,
+    authTag: doc.authTag,
+    createdAt: doc.createdAt?.toISOString?.() ?? new Date().toISOString(),
+    updatedAt: doc.updatedAt?.toISOString?.() ?? new Date().toISOString(),
+  };
+}
+
+class MongoDeploymentLogStore implements DeploymentLogStore {
+  async append(
+    deploymentId: string,
+    stream: DeploymentLogRecord["stream"],
+    content: string,
+  ): Promise<DeploymentLogRecord> {
+    const doc = await DeploymentLogModel.create({ deploymentId, stream, content });
+    return toDeploymentLogRecord(doc);
+  }
+
+  async list(deploymentId: string): Promise<DeploymentLogRecord[]> {
+    const docs = await DeploymentLogModel.find({ deploymentId }).sort({ createdAt: 1 });
+    return docs.map(toDeploymentLogRecord);
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toDeploymentLogRecord(doc: any): DeploymentLogRecord {
+  return {
+    id: doc._id.toString(),
+    deploymentId: doc.deploymentId.toString(),
+    stream: doc.stream,
+    content: doc.content,
+    createdAt: doc.createdAt?.toISOString?.() ?? new Date().toISOString(),
+  };
+}
+
+class MongoDeploymentArtifactStore implements DeploymentArtifactStore {
+  async create(
+    artifact: Omit<DeploymentArtifactRecord, "id" | "createdAt">,
+  ): Promise<DeploymentArtifactRecord> {
+    const doc = await DeploymentArtifactModel.create(artifact);
+    return toDeploymentArtifactRecord(doc);
+  }
+
+  async list(deploymentId: string): Promise<DeploymentArtifactRecord[]> {
+    const docs = await DeploymentArtifactModel.find({ deploymentId }).sort({ createdAt: -1 });
+    return docs.map(toDeploymentArtifactRecord);
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toDeploymentArtifactRecord(doc: any): DeploymentArtifactRecord {
+  return {
+    id: doc._id.toString(),
+    deploymentId: doc.deploymentId.toString(),
+    name: doc.name,
+    type: doc.type,
+    reference: doc.reference,
+    sizeBytes: doc.sizeBytes,
+    createdAt: doc.createdAt?.toISOString?.() ?? new Date().toISOString(),
+  };
+}
+
+class MongoDomainStore implements DomainStore {
+  async create(domain: Omit<DomainRecord, "id" | "createdAt" | "updatedAt">): Promise<DomainRecord> {
+    const doc = await DomainModel.create(domain);
+    return toDomainRecord(doc);
+  }
+
+  async listByProject(projectId: string): Promise<DomainRecord[]> {
+    const docs = await DomainModel.find({ projectId }).sort({ createdAt: -1 });
+    return docs.map(toDomainRecord);
+  }
+
+  async findByProjectAndDomain(projectId: string, domain: string): Promise<DomainRecord | null> {
+    const doc = await DomainModel.findOne({ projectId, domain: domain.toLowerCase() });
+    return doc ? toDomainRecord(doc) : null;
+  }
+
+  async update(id: string, patch: Partial<DomainRecord>): Promise<DomainRecord | null> {
+    const doc = await DomainModel.findByIdAndUpdate(id, patch, { new: true });
+    return doc ? toDomainRecord(doc) : null;
+  }
+
+  async delete(id: string): Promise<void> {
+    await DomainModel.findByIdAndDelete(id);
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toDomainRecord(doc: any): DomainRecord {
+  return {
+    id: doc._id.toString(),
+    projectId: doc.projectId.toString(),
+    domain: doc.domain,
+    verified: doc.verified ?? false,
+    verificationToken: doc.verificationToken,
+    createdAt: doc.createdAt?.toISOString?.() ?? new Date().toISOString(),
+    updatedAt: doc.updatedAt?.toISOString?.() ?? new Date().toISOString(),
+  };
+}
+
+class MongoManagedDatabaseStore implements ManagedDatabaseStore {
+  async create(database: Omit<ManagedDatabaseRecord, "id" | "createdAt" | "updatedAt">): Promise<ManagedDatabaseRecord> {
+    const doc = await ManagedDatabaseModel.create(database);
+    return toManagedDatabaseRecord(doc);
+  }
+
+  async listByRepository(repositoryId: string): Promise<ManagedDatabaseRecord[]> {
+    const docs = await ManagedDatabaseModel.find({ repositoryId }).sort({ createdAt: -1 });
+    return docs.map(toManagedDatabaseRecord);
+  }
+
+  async findById(id: string): Promise<ManagedDatabaseRecord | null> {
+    const doc = await ManagedDatabaseModel.findById(id);
+    return doc ? toManagedDatabaseRecord(doc) : null;
+  }
+
+  async update(id: string, patch: Partial<ManagedDatabaseRecord>): Promise<ManagedDatabaseRecord | null> {
+    const doc = await ManagedDatabaseModel.findByIdAndUpdate(id, patch, { new: true });
+    return doc ? toManagedDatabaseRecord(doc) : null;
+  }
+
+  async delete(id: string): Promise<void> {
+    await ManagedDatabaseModel.findByIdAndDelete(id);
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toManagedDatabaseRecord(doc: any): ManagedDatabaseRecord {
+  return {
+    id: doc._id.toString(),
+    projectId: doc.projectId.toString(),
+    repositoryId: doc.repositoryId.toString(),
+    environment: doc.environment,
+    name: doc.name,
+    engine: doc.engine,
+    status: doc.status,
+    host: doc.host,
+    port: doc.port,
+    databaseName: doc.databaseName,
+    username: doc.username,
+    ciphertext: doc.ciphertext,
+    iv: doc.iv,
+    authTag: doc.authTag,
+    containerId: doc.containerId,
+    createdAt: doc.createdAt?.toISOString?.() ?? new Date().toISOString(),
+    updatedAt: doc.updatedAt?.toISOString?.() ?? new Date().toISOString(),
+  };
+}
+
 export function createMongoStores(): Stores {
   return {
     users: new MongoUserStore(),
@@ -271,5 +588,12 @@ export function createMongoStores(): Stores {
     issues: new MongoIssueStore(),
     pullRequests: new MongoPullRequestStore(),
     pipelines: new MongoPipelineStore(),
+    deploymentProjects: new MongoDeploymentProjectStore(),
+    deployments: new MongoDeploymentStore(),
+    deploymentEnvironmentVariables: new MongoDeploymentEnvironmentVariableStore(),
+    deploymentLogs: new MongoDeploymentLogStore(),
+    deploymentArtifacts: new MongoDeploymentArtifactStore(),
+    domains: new MongoDomainStore(),
+    managedDatabases: new MongoManagedDatabaseStore(),
   };
 }

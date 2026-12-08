@@ -90,6 +90,7 @@ const PullRequestSchema = new Schema(
     targetBranch: { type: String, required: true },
     state: { type: String, enum: ["open", "merged", "closed"], default: "open" },
     mergeCommitHash: { type: String },
+    previewDeploymentId: { type: String },
   },
   { timestamps: true },
 );
@@ -196,6 +197,170 @@ const FollowSchema = new Schema(
 );
 FollowSchema.index({ followerId: 1, followingId: 1 }, { unique: true });
 
+const DeploymentConfigSchema = new Schema(
+  {
+    framework: {
+      type: String,
+      enum: ["nextjs", "react", "node", "static", "docker", "python", "vue", "angular", "unknown"],
+      required: true,
+    },
+    installCommand: { type: String, default: "" },
+    buildCommand: { type: String, default: "" },
+    startCommand: { type: String, default: "" },
+    outputDirectory: { type: String, default: "." },
+    nodeVersion: { type: String, default: "22" },
+    environment: {
+      type: String,
+      enum: ["development", "preview", "production"],
+      required: true,
+    },
+  },
+  { _id: false },
+);
+
+const DeploymentProjectSchema = new Schema(
+  {
+    repositoryId: { type: Schema.Types.ObjectId, ref: "Repository", required: true, index: true },
+    name: { type: String, required: true, trim: true },
+    slug: { type: String, required: true, trim: true },
+    framework: {
+      type: String,
+      enum: ["nextjs", "react", "node", "static", "docker", "python", "vue", "angular", "unknown"],
+      required: true,
+    },
+    config: { type: DeploymentConfigSchema, required: true },
+  },
+  { timestamps: true },
+);
+DeploymentProjectSchema.index({ repositoryId: 1, name: 1 }, { unique: true });
+
+const DeploymentSchema = new Schema(
+  {
+    projectId: { type: Schema.Types.ObjectId, ref: "DeploymentProject", required: true, index: true },
+    repositoryId: { type: Schema.Types.ObjectId, ref: "Repository", required: true, index: true },
+    commitHash: { type: String, required: true },
+    branch: { type: String, required: true },
+    environment: {
+      type: String,
+      enum: ["development", "preview", "production"],
+      required: true,
+    },
+    status: {
+      type: String,
+      enum: ["queued", "building", "running", "succeeded", "failed", "cancelled"],
+      default: "queued",
+    },
+    config: { type: DeploymentConfigSchema, required: true },
+    startedAt: { type: Date },
+    finishedAt: { type: Date },
+    liveUrl: { type: String },
+    runtimeContainerId: { type: String },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+
+const DomainSchema = new Schema(
+  {
+    projectId: { type: Schema.Types.ObjectId, ref: "DeploymentProject", required: true, index: true },
+    domain: { type: String, required: true, trim: true, lowercase: true },
+    verified: { type: Boolean, default: false },
+    verificationToken: { type: String, required: true },
+  },
+  { timestamps: true },
+);
+DomainSchema.index({ domain: 1 }, { unique: true });
+
+const DeploymentEnvironmentVariableSchema = new Schema(
+  {
+    projectId: { type: Schema.Types.ObjectId, ref: "DeploymentProject", required: true, index: true },
+    environment: {
+      type: String,
+      enum: ["development", "preview", "production"],
+      required: true,
+    },
+    key: { type: String, required: true, uppercase: false, trim: true },
+    ciphertext: { type: String, required: true },
+    iv: { type: String, required: true },
+    authTag: { type: String, required: true },
+  },
+  { timestamps: true },
+);
+DeploymentEnvironmentVariableSchema.index({ projectId: 1, environment: 1, key: 1 }, { unique: true });
+
+const DeploymentLogSchema = new Schema(
+  {
+    deploymentId: { type: Schema.Types.ObjectId, ref: "Deployment", required: true, index: true },
+    stream: { type: String, enum: ["stdout", "stderr", "system"], required: true },
+    content: { type: String, required: true },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+
+const DeploymentArtifactSchema = new Schema(
+  {
+    deploymentId: { type: Schema.Types.ObjectId, ref: "Deployment", required: true, index: true },
+    name: { type: String, required: true },
+    type: { type: String, enum: ["image", "archive", "directory"], required: true },
+    reference: { type: String, required: true },
+    sizeBytes: { type: Number, required: true, min: 0 },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+
+const ManagedDatabaseSchema = new Schema(
+  {
+    projectId: { type: Schema.Types.ObjectId, ref: "DeploymentProject", required: true, index: true },
+    repositoryId: { type: Schema.Types.ObjectId, ref: "Repository", required: true, index: true },
+    environment: { type: String, enum: ["development", "preview", "production"], required: true },
+    name: { type: String, required: true },
+    engine: { type: String, enum: ["postgres"], default: "postgres" },
+    status: { type: String, enum: ["queued", "running", "failed", "stopped"], default: "queued" },
+    host: { type: String },
+    port: { type: Number },
+    databaseName: { type: String, required: true },
+    username: { type: String, required: true },
+    ciphertext: { type: String },
+    iv: { type: String },
+    authTag: { type: String },
+    containerId: { type: String },
+  },
+  { timestamps: true },
+);
+ManagedDatabaseSchema.index({ projectId: 1, environment: 1, name: 1 }, { unique: true });
+
+const DeploymentHealthSchema = new Schema(
+  {
+    deploymentId: { type: Schema.Types.ObjectId, ref: "Deployment", required: true, index: true },
+    healthy: { type: Boolean, required: true },
+    statusCode: { type: Number },
+    checkedAt: { type: Date, required: true },
+  },
+  { timestamps: false },
+);
+
+const DeploymentMetricSchema = new Schema(
+  {
+    deploymentId: { type: Schema.Types.ObjectId, ref: "Deployment", required: true, index: true },
+    cpuPercent: { type: Number },
+    memoryBytes: { type: Number },
+    memoryLimitBytes: { type: Number },
+    restartCount: { type: Number, default: 0 },
+    collectedAt: { type: Date, required: true },
+  },
+  { timestamps: false },
+);
+
+const AuditEventSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: "User" },
+    action: { type: String, required: true },
+    resourceType: { type: String, required: true },
+    resourceId: { type: String, required: true },
+    metadata: { type: Schema.Types.Mixed, default: {} },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+
 export const UserModel = mongoose.model("User", UserSchema);
 export const RepositoryModel = mongoose.model("Repository", RepositorySchema);
 export const RepositoryMemberModel = mongoose.model("RepositoryMember", RepositoryMemberSchema);
@@ -212,6 +377,19 @@ export const WebhookModel = mongoose.model("Webhook", WebhookSchema);
 export const WebhookDeliveryModel = mongoose.model("WebhookDelivery", WebhookDeliverySchema);
 export const StarModel = mongoose.model("Star", StarSchema);
 export const FollowModel = mongoose.model("Follow", FollowSchema);
+export const DeploymentProjectModel = mongoose.model("DeploymentProject", DeploymentProjectSchema);
+export const DeploymentModel = mongoose.model("Deployment", DeploymentSchema);
+export const DomainModel = mongoose.model("Domain", DomainSchema);
+export const DeploymentEnvironmentVariableModel = mongoose.model(
+  "DeploymentEnvironmentVariable",
+  DeploymentEnvironmentVariableSchema,
+);
+export const DeploymentLogModel = mongoose.model("DeploymentLog", DeploymentLogSchema);
+export const DeploymentArtifactModel = mongoose.model("DeploymentArtifact", DeploymentArtifactSchema);
+export const ManagedDatabaseModel = mongoose.model("ManagedDatabase", ManagedDatabaseSchema);
+export const DeploymentHealthModel = mongoose.model("DeploymentHealth", DeploymentHealthSchema);
+export const DeploymentMetricModel = mongoose.model("DeploymentMetric", DeploymentMetricSchema);
+export const AuditEventModel = mongoose.model("AuditEvent", AuditEventSchema);
 
 export type UserDoc = InferSchemaType<typeof UserSchema>;
 export type RepositoryDoc = InferSchemaType<typeof RepositorySchema>;

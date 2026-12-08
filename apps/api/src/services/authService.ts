@@ -32,7 +32,8 @@ function hashRefreshToken(token: string): string {
 }
 
 function sanitizeUser(user: UserRecord) {
-  const { passwordHash: _passwordHash, ...safe } = user;
+  const { passwordHash, ...safe } = user;
+  void passwordHash;
   return safe;
 }
 
