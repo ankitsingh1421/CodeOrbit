@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "./loadRootEnv.js";
 import { spawn } from "node:child_process";
 import { mkdtemp, rm, writeFile, access, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";

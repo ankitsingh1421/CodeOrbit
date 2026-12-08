@@ -38,7 +38,11 @@ async function readTwoLines(prompt1: string, prompt2: string): Promise<[string, 
 }
 
 export async function loginCommand(options: { server?: string }): Promise<void> {
-  const baseUrl = options.server ?? process.env.CODEORBIT_API_URL ?? "http://localhost:4000";
+  const baseUrl =
+    options.server ??
+    process.env.CODEORBIT_API_URL ??
+    process.env.API_BASE_URL ??
+    "http://localhost:4000";
   console.log(cyan(`Logging in to ${baseUrl}`));
 
   // Real masked-input (no echoed characters) needs raw-mode TTY handling

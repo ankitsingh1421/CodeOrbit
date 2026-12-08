@@ -12,7 +12,7 @@ export function SiteHeader() {
   const [commandOpen, setCommandOpen] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const pathname = usePathname();
-  const { session, logout } = useAuth();
+  const { session, loading: authLoading, logout } = useAuth();
   const username = session?.user.username ?? null;
   const isLanding = pathname === "/";
   const isAuthPage = pathname === "/signup" || pathname === "/login";
@@ -84,36 +84,43 @@ export function SiteHeader() {
             </nav>
           </div>
           <div className="header-actions">
-            {!isLanding && username && (
+            {username && (
               <>
-                <button
-                  type="button"
-                  className="header-search-trigger"
-                  onClick={() => setCommandOpen(true)}
-                  aria-label="Search CodeOrbit commands"
-                >
-                  <span aria-hidden="true">⌕</span>
-                  <span>Search or jump to...</span>
-                  <kbd>⌘ K</kbd>
-                </button>
-                <Link
-                  href="/new"
-                  className="icon-btn"
-                  aria-label="Create a new repository"
-                  title="New repository"
-                >
-                  ＋
-                </Link>
+                {!isLanding && (
+                  <>
+                    <button
+                      type="button"
+                      className="header-search-trigger"
+                      onClick={() => setCommandOpen(true)}
+                      aria-label="Search CodeOrbit commands"
+                    >
+                      <span aria-hidden="true">⌕</span>
+                      <span>Search or jump to...</span>
+                      <kbd>⌘ K</kbd>
+                    </button>
+                    <Link
+                      href="/new"
+                      className="icon-btn"
+                      aria-label="Create a new repository"
+                      title="New repository"
+                    >
+                      ＋
+                    </Link>
+                  </>
+                )}
                 <Link href={`/${username}`} className="row gap-2">
                   <span className="avatar">{username.slice(0, 2).toUpperCase()}</span>
                   <span className="header-link">{username}</span>
                 </Link>
-                <button className="btn btn-quiet btn-sm" onClick={signOut}>
+                <Link href="/settings" className="header-link">
+                  Settings
+                </Link>
+                <button type="button" className="btn btn-quiet btn-sm" onClick={signOut}>
                   Sign out
                 </button>
               </>
             )}
-            {(isLanding || !username) && (
+            {!authLoading && !username && (
               <>
                 <Link href="/login" className="header-link">
                   Sign in

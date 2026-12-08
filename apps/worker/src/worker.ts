@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "./loadRootEnv.js";
 import { Worker, type Job } from "bullmq";
 import mongoose from "mongoose";
 import { mkdtemp, rm, readFile, access } from "node:fs/promises";

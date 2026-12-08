@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "./loadRootEnv.js";
 import mongoose from "mongoose";
 import { loadEnv } from "./config/env.js";
 import { createMongoStores } from "./repositories/mongo/mongoStores.js";

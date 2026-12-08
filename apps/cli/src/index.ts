@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import "./loadRootEnv.js";
 import { Command } from "commander";
 import { initCommand } from "./commands/init.js";
 import { addCommand } from "./commands/add.js";
