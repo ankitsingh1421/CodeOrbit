@@ -83,33 +83,36 @@ CLI into the same account once with `orbit login --server
 http://localhost:4000`. After that, `orbit push` updates the shared repository
 and the web repository page refreshes automatically.
 
-### Deployment configuration (Phase 1)
+### Deployments
 
-The CLI can queue a deployment revision from the current CodeOrbit repository:
+The CLI can deploy a project from the current CodeOrbit repository, including
+an app nested in a monorepo:
 
 ```bash
-orbit deploy my-project --environment production
+orbit deploy react-testing --root-directory react-testing --branch main --environment preview
 ```
 
 `orbit deploy` detects Next.js, React, Node.js, static, Docker, or unknown
-projects. A repository can add an explicit `.orbit/deploy.json`:
+projects from the selected root directory. A repository can also set the
+root directory and deployment settings in `.orbit/deploy.json`:
 
 ```json
 {
-  "framework": "nextjs",
-  "installCommand": "npm install",
+  "rootDirectory": "react-testing",
+  "framework": "react",
+  "installCommand": "npm ci",
   "buildCommand": "npm run build",
-  "startCommand": "npm run start",
-  "outputDirectory": ".next",
+  "startCommand": "",
+  "outputDirectory": "dist",
   "nodeVersion": "22",
-  "environment": "production"
+  "environment": "preview"
 }
 ```
 
-The current implementation persists the project and deployment revision and
-reports that it is queued. It does not build, start, route, health-check, or
-publish an application until the deployment worker and runtime phases are
-implemented.
+Push the commit before deploying so the worker can read it from the server's
+repository object store. The Docker Compose worker builds and starts the
+runtime container; see [docs/deployment.md](./docs/deployment.md) for its
+Docker-socket security requirements.
 
 ## Monorepo layout
 
@@ -145,6 +148,7 @@ docker/       Dockerfiles for api/worker/web
 - [Database Design](./docs/database.md)
 - [CI/CD](./docs/ci-cd.md) — including an honest writeup of the "no Docker sandboxing" limitation
 - [Deployment](./docs/deployment.md)
+- [Railway Hosting](./docs/deployment-railway.md) — public web/API deployment and its current worker limitations
 - [Contributing](./docs/contributing.md)
 
 ## License

@@ -2,6 +2,16 @@ import type {
   Stores,
   UserStore,
   UserRecord,
+  UserPreferencesStore,
+  UserPreferencesRecord,
+  ProjectBoardStore,
+  ProjectBoardRecord,
+  PackageEntryStore,
+  PackageEntryRecord,
+  SshKeyStore,
+  SshKeyRecord,
+  PersonalAccessTokenStore,
+  PersonalAccessTokenRecord,
   RepositoryStore,
   RepositoryRecord,
   MembershipStore,
@@ -11,8 +21,12 @@ import type {
   SessionRecord,
   IssueStore,
   IssueRecord,
+  IssueCommentStore,
+  IssueCommentRecord,
   PullRequestStore,
   PullRequestRecord,
+  PullRequestReviewStore,
+  PullRequestReviewRecord,
   PipelineStore,
   PipelineRecord,
   DeploymentProjectStore,
@@ -36,7 +50,14 @@ import {
   RepositoryMemberModel,
   SessionModel,
   IssueModel,
+  IssueCommentModel,
   PullRequestModel,
+  PullRequestReviewModel,
+  UserPreferencesModel,
+  ProjectBoardModel,
+  PackageEntryModel,
+  SshKeyModel,
+  PersonalAccessTokenModel,
   PipelineModel,
   DeploymentProjectModel,
   DeploymentModel,
@@ -71,6 +92,11 @@ class MongoUserStore implements UserStore {
     const doc = await UserModel.findById(id);
     return doc ? toUserRecord(doc) : null;
   }
+
+  async update(id: string, patch: Partial<UserRecord>): Promise<UserRecord | null> {
+    const doc = await UserModel.findByIdAndUpdate(id, patch, { new: true, runValidators: true });
+    return doc ? toUserRecord(doc) : null;
+  }
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function toUserRecord(doc: any): UserRecord {
@@ -84,6 +110,180 @@ function toUserRecord(doc: any): UserRecord {
     website: doc.website ?? "",
     location: doc.location ?? "",
     avatarUrl: doc.avatarUrl ?? "",
+    company: doc.company ?? "",
+    pronouns: doc.pronouns ?? "",
+    status: doc.status ?? "",
+    createdAt: doc.createdAt?.toISOString?.() ?? new Date().toISOString(),
+  };
+}
+
+class MongoUserPreferencesStore implements UserPreferencesStore {
+  async getByUserId(userId: string): Promise<UserPreferencesRecord | null> {
+    const doc = await UserPreferencesModel.findOne({ userId });
+    return doc ? toUserPreferencesRecord(doc) : null;
+  }
+
+  async upsert(preferences: UserPreferencesRecord): Promise<UserPreferencesRecord> {
+    const doc = await UserPreferencesModel.findOneAndUpdate(
+      { userId: preferences.userId },
+      preferences,
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
+    );
+    return toUserPreferencesRecord(doc);
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toUserPreferencesRecord(doc: any): UserPreferencesRecord {
+  return {
+    userId: doc.userId.toString(),
+    appearance: doc.appearance,
+    emailNotifications: doc.emailNotifications,
+    productUpdates: doc.productUpdates,
+    mentions: doc.mentions,
+  };
+}
+
+class MongoProjectBoardStore implements ProjectBoardStore {
+  async create(project: Omit<ProjectBoardRecord, "id" | "createdAt" | "updatedAt">): Promise<ProjectBoardRecord> {
+    return toProjectBoardRecord(await ProjectBoardModel.create(project));
+  }
+
+  async listByUser(userId: string): Promise<ProjectBoardRecord[]> {
+    return (await ProjectBoardModel.find({ userId }).sort({ updatedAt: -1 })).map(toProjectBoardRecord);
+  }
+
+  async findByIdAndUser(id: string, userId: string): Promise<ProjectBoardRecord | null> {
+    const doc = await ProjectBoardModel.findOne({ _id: id, userId });
+    return doc ? toProjectBoardRecord(doc) : null;
+  }
+
+  async update(id: string, userId: string, patch: Partial<ProjectBoardRecord>): Promise<ProjectBoardRecord | null> {
+    const doc = await ProjectBoardModel.findOneAndUpdate({ _id: id, userId }, patch, {
+      new: true,
+      runValidators: true,
+    });
+    return doc ? toProjectBoardRecord(doc) : null;
+  }
+
+  async delete(id: string, userId: string): Promise<void> {
+    await ProjectBoardModel.findOneAndDelete({ _id: id, userId });
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toProjectBoardRecord(doc: any): ProjectBoardRecord {
+  return {
+    id: doc._id.toString(),
+    userId: doc.userId.toString(),
+    title: doc.title,
+    description: doc.description ?? "",
+    status: doc.status,
+    createdAt: doc.createdAt?.toISOString?.() ?? new Date().toISOString(),
+    updatedAt: doc.updatedAt?.toISOString?.() ?? new Date().toISOString(),
+  };
+}
+
+class MongoPackageEntryStore implements PackageEntryStore {
+  async create(entry: Omit<PackageEntryRecord, "id" | "createdAt" | "updatedAt">): Promise<PackageEntryRecord> {
+    return toPackageEntryRecord(await PackageEntryModel.create(entry));
+  }
+
+  async listByUser(userId: string): Promise<PackageEntryRecord[]> {
+    return (await PackageEntryModel.find({ userId }).sort({ updatedAt: -1 })).map(toPackageEntryRecord);
+  }
+
+  async findByIdAndUser(id: string, userId: string): Promise<PackageEntryRecord | null> {
+    const doc = await PackageEntryModel.findOne({ _id: id, userId });
+    return doc ? toPackageEntryRecord(doc) : null;
+  }
+
+  async update(id: string, userId: string, patch: Partial<PackageEntryRecord>): Promise<PackageEntryRecord | null> {
+    const doc = await PackageEntryModel.findOneAndUpdate({ _id: id, userId }, patch, {
+      new: true,
+      runValidators: true,
+    });
+    return doc ? toPackageEntryRecord(doc) : null;
+  }
+
+  async delete(id: string, userId: string): Promise<void> {
+    await PackageEntryModel.findOneAndDelete({ _id: id, userId });
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toPackageEntryRecord(doc: any): PackageEntryRecord {
+  return {
+    id: doc._id.toString(),
+    userId: doc.userId.toString(),
+    name: doc.name,
+    description: doc.description ?? "",
+    ecosystem: doc.ecosystem,
+    version: doc.version,
+    visibility: doc.visibility,
+    createdAt: doc.createdAt?.toISOString?.() ?? new Date().toISOString(),
+    updatedAt: doc.updatedAt?.toISOString?.() ?? new Date().toISOString(),
+  };
+}
+
+class MongoSshKeyStore implements SshKeyStore {
+  async create(key: Omit<SshKeyRecord, "id" | "createdAt">): Promise<SshKeyRecord> {
+    return toSshKeyRecord(await SshKeyModel.create(key));
+  }
+
+  async listByUser(userId: string): Promise<SshKeyRecord[]> {
+    return (await SshKeyModel.find({ userId }).sort({ createdAt: -1 })).map(toSshKeyRecord);
+  }
+
+  async findByFingerprint(userId: string, fingerprint: string): Promise<SshKeyRecord | null> {
+    const doc = await SshKeyModel.findOne({ userId, fingerprint });
+    return doc ? toSshKeyRecord(doc) : null;
+  }
+
+  async delete(id: string, userId: string): Promise<void> {
+    await SshKeyModel.findOneAndDelete({ _id: id, userId });
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toSshKeyRecord(doc: any): SshKeyRecord {
+  return {
+    id: doc._id.toString(),
+    userId: doc.userId.toString(),
+    title: doc.title,
+    publicKey: doc.publicKey,
+    fingerprint: doc.fingerprint,
+    createdAt: doc.createdAt?.toISOString?.() ?? new Date().toISOString(),
+  };
+}
+
+class MongoPersonalAccessTokenStore implements PersonalAccessTokenStore {
+  async create(token: Omit<PersonalAccessTokenRecord, "id" | "createdAt">): Promise<PersonalAccessTokenRecord> {
+    return toPersonalAccessTokenRecord(await PersonalAccessTokenModel.create(token));
+  }
+
+  async findByHash(tokenHash: string): Promise<PersonalAccessTokenRecord | null> {
+    const doc = await PersonalAccessTokenModel.findOne({ tokenHash });
+    return doc ? toPersonalAccessTokenRecord(doc) : null;
+  }
+
+  async listByUser(userId: string): Promise<PersonalAccessTokenRecord[]> {
+    return (await PersonalAccessTokenModel.find({ userId }).sort({ createdAt: -1 })).map(toPersonalAccessTokenRecord);
+  }
+
+  async delete(id: string, userId: string): Promise<void> {
+    await PersonalAccessTokenModel.findOneAndDelete({ _id: id, userId });
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toPersonalAccessTokenRecord(doc: any): PersonalAccessTokenRecord {
+  return {
+    id: doc._id.toString(),
+    userId: doc.userId.toString(),
+    name: doc.name,
+    scopes: doc.scopes,
+    tokenHash: doc.tokenHash,
     createdAt: doc.createdAt?.toISOString?.() ?? new Date().toISOString(),
   };
 }
@@ -191,6 +391,28 @@ class MongoIssueStore implements IssueStore {
     return doc ? toIssueRecord(doc) : null;
   }
 }
+
+class MongoIssueCommentStore implements IssueCommentStore {
+  async create(comment: Omit<IssueCommentRecord, "id" | "createdAt">): Promise<IssueCommentRecord> {
+    return toIssueCommentRecord(await IssueCommentModel.create(comment));
+  }
+
+  async listByIssue(issueId: string): Promise<IssueCommentRecord[]> {
+    return (await IssueCommentModel.find({ issueId }).sort({ createdAt: 1 })).map(toIssueCommentRecord);
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toIssueCommentRecord(doc: any): IssueCommentRecord {
+  return {
+    id: doc._id.toString(),
+    issueId: doc.issueId.toString(),
+    authorId: doc.authorId.toString(),
+    body: doc.body,
+    createdAt: doc.createdAt?.toISOString?.() ?? new Date().toISOString(),
+  };
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function toIssueRecord(doc: any): IssueRecord {
   return {
@@ -216,6 +438,7 @@ class MongoPullRequestStore implements PullRequestStore {
     const doc = await PullRequestModel.create({ ...pr, number: count + 1, state: "open" });
     return toPrRecord(doc);
   }
+
   async listByRepository(repositoryId: string): Promise<PullRequestRecord[]> {
     const docs = await PullRequestModel.find({ repositoryId }).sort({ number: -1 });
     return docs.map(toPrRecord);
@@ -231,6 +454,30 @@ class MongoPullRequestStore implements PullRequestStore {
     const doc = await PullRequestModel.findByIdAndUpdate(id, patch, { new: true });
     return doc ? toPrRecord(doc) : null;
   }
+}
+
+class MongoPullRequestReviewStore implements PullRequestReviewStore {
+  async create(review: Omit<PullRequestReviewRecord, "id" | "createdAt">): Promise<PullRequestReviewRecord> {
+    return toPullRequestReviewRecord(await PullRequestReviewModel.create(review));
+  }
+
+  async listByPullRequest(pullRequestId: string): Promise<PullRequestReviewRecord[]> {
+    return (await PullRequestReviewModel.find({ pullRequestId }).sort({ createdAt: 1 })).map(
+      toPullRequestReviewRecord,
+    );
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toPullRequestReviewRecord(doc: any): PullRequestReviewRecord {
+  return {
+    id: doc._id.toString(),
+    pullRequestId: doc.pullRequestId.toString(),
+    reviewerId: doc.reviewerId.toString(),
+    state: doc.state,
+    body: doc.body ?? "",
+    createdAt: doc.createdAt?.toISOString?.() ?? new Date().toISOString(),
+  };
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function toPrRecord(doc: any): PullRequestRecord {
@@ -318,6 +565,7 @@ function toDeploymentProjectRecord(doc: any): DeploymentProjectRecord {
     framework: doc.framework,
     config: {
       framework: doc.config.framework,
+      rootDirectory: doc.config.rootDirectory ?? ".",
       installCommand: doc.config.installCommand ?? "",
       buildCommand: doc.config.buildCommand ?? "",
       startCommand: doc.config.startCommand ?? "",
@@ -369,6 +617,7 @@ function toDeploymentRecord(doc: any): DeploymentRecord {
     status: doc.status,
     config: {
       framework: doc.config.framework,
+      rootDirectory: doc.config.rootDirectory ?? ".",
       installCommand: doc.config.installCommand ?? "",
       buildCommand: doc.config.buildCommand ?? "",
       startCommand: doc.config.startCommand ?? "",
@@ -582,11 +831,18 @@ function toManagedDatabaseRecord(doc: any): ManagedDatabaseRecord {
 export function createMongoStores(): Stores {
   return {
     users: new MongoUserStore(),
+    userPreferences: new MongoUserPreferencesStore(),
+    projectBoards: new MongoProjectBoardStore(),
+    packages: new MongoPackageEntryStore(),
+    sshKeys: new MongoSshKeyStore(),
+    personalAccessTokens: new MongoPersonalAccessTokenStore(),
     repositories: new MongoRepositoryStore(),
     memberships: new MongoMembershipStore(),
     sessions: new MongoSessionStore(),
     issues: new MongoIssueStore(),
+    issueComments: new MongoIssueCommentStore(),
     pullRequests: new MongoPullRequestStore(),
+    pullRequestReviews: new MongoPullRequestReviewStore(),
     pipelines: new MongoPipelineStore(),
     deploymentProjects: new MongoDeploymentProjectStore(),
     deployments: new MongoDeploymentStore(),

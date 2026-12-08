@@ -37,7 +37,7 @@ async function collectAncestors(paths: RepoPaths, start: string): Promise<Set<st
  * unique *lowest* common ancestor in pathological histories with multiple
  * merge commits, but correct and sufficient for the linear/simple-merge
  * histories this engine's `orbit merge` produces. */
-async function findMergeBase(paths: RepoPaths, a: string, b: string): Promise<string | null> {
+export async function findMergeBase(paths: RepoPaths, a: string, b: string): Promise<string | null> {
   const ancestorsOfA = await collectAncestors(paths, a);
   const queue = [b];
   const seen = new Set<string>();

@@ -13,6 +13,7 @@ FROM node:20-slim AS runtime
 WORKDIR /repo
 ENV NODE_ENV=production
 
+COPY --from=docker:cli /usr/local/bin/docker /usr/local/bin/docker
 COPY package.json package-lock.json ./
 COPY --from=build /repo/packages ./packages
 COPY --from=build /repo/apps/worker ./apps/worker

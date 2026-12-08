@@ -4,6 +4,7 @@ import type { IssueService } from "../services/issueService.js";
 import type { RepoScopedRequest } from "../middleware/repositoryAccess.js";
 
 const createIssueSchema = z.object({ title: z.string(), body: z.string().optional() });
+const createCommentSchema = z.object({ body: z.string().trim().min(1).max(10_000) }).strict();
 
 export function createIssuesRouter(issueService: IssueService): Router {
   const router = Router({ mergeParams: true });
@@ -29,6 +30,29 @@ export function createIssuesRouter(issueService: IssueService): Router {
   router.get("/:number", async (req: RepoScopedRequest, res, next) => {
     try {
       res.json(await issueService.getIssue(req.repo!, Number(req.params.number)));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get("/:number/comments", async (req: RepoScopedRequest, res, next) => {
+    try {
+      res.json(await issueService.listComments(req.repo!, Number(req.params.number)));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post("/:number/comments", async (req: RepoScopedRequest, res, next) => {
+    try {
+      const input = createCommentSchema.parse(req.body);
+      const comment = await issueService.createComment(
+        req.repo!,
+        Number(req.params.number),
+        req.userId!,
+        input.body,
+      );
+      res.status(201).json(comment);
     } catch (err) {
       next(err);
     }

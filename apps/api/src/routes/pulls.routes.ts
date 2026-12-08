@@ -9,6 +9,12 @@ const createPrSchema = z.object({
   sourceBranch: z.string(),
   targetBranch: z.string(),
 });
+const createReviewSchema = z
+  .object({
+    state: z.enum(["approved", "changes_requested", "commented"]),
+    body: z.string().max(10_000).default(""),
+  })
+  .strict();
 
 export function createPullsRouter(pullRequestService: PullRequestService): Router {
   const router = Router({ mergeParams: true });
@@ -34,6 +40,37 @@ export function createPullsRouter(pullRequestService: PullRequestService): Route
   router.get("/:number", async (req: RepoScopedRequest, res, next) => {
     try {
       res.json(await pullRequestService.getPullRequest(req.repo!, Number(req.params.number)));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get("/:number/reviews", async (req: RepoScopedRequest, res, next) => {
+    try {
+      res.json(await pullRequestService.listReviews(req.repo!, Number(req.params.number)));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get("/:number/files", async (req: RepoScopedRequest, res, next) => {
+    try {
+      res.json(await pullRequestService.listChangedFiles(req.repo!, Number(req.params.number)));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post("/:number/reviews", async (req: RepoScopedRequest, res, next) => {
+    try {
+      const input = createReviewSchema.parse(req.body);
+      const review = await pullRequestService.createReview(
+        req.repo!,
+        Number(req.params.number),
+        req.userId!,
+        input,
+      );
+      res.status(201).json(review);
     } catch (err) {
       next(err);
     }

@@ -33,29 +33,46 @@ Brings up MongoDB, Redis, the API (`:4000`), the worker, and the web app
 the same path (`/data/storage`) in both the `api` and `worker` containers —
 this matters because the `Repository.storagePath` field recorded in MongoDB
 is an absolute path; both containers need it to resolve to the same actual
-files.
+files. The worker image includes the Docker CLI and the worker mounts
+`/var/run/docker.sock` so it can build and run deployment containers.
+On Docker Desktop, `CODEORBIT_RUNTIME_HOST=host.docker.internal` lets the
+worker perform health checks and lets the API proxy reach the host-published
+runtime port. When the CLI is connected to a local API, `orbit deployments
+open` prints a `localhost` URL for that port.
 
-**Honest status**: this compose file and its three Dockerfiles
-(`docker/api.Dockerfile`, `docker/worker.Dockerfile`,
-`docker/web.Dockerfile`) were written and reviewed carefully — multi-stage
-builds, correct npm-workspaces install order (root `package.json` +
-`package-lock.json` copied before individual workspace source, matching how
-npm workspaces resolves dependencies), production-only dependency installs
-in the runtime stage — but **could not be run against a live Docker daemon**
-in the sandboxed environment this project was built in (no `docker` binary
-available, and the network egress allowlist doesn't include Docker Hub
-anyway). Run `docker compose up --build` yourself; if a path or dependency
-issue surfaces, it's most likely one of:
+**Security warning**: access to the Docker socket effectively grants
+control over the host Docker daemon. Only deploy trusted repositories with
+this local Compose setup. Do not expose this worker to untrusted users or
+repositories; production deployments should use a separately isolated
+runtime.
 
-- A workspace's `package.json` referencing a devDependency the runtime
-  stage's `npm install --omit=dev` doesn't pull in but the code actually
-  needs at runtime (only ever a risk if a `dependencies` entry was
-  accidentally listed under `devDependencies`).
-- The Next.js standalone output mode isn't enabled
-  (`output: "standalone"` in `next.config.mjs`) — the web Dockerfile
-  currently copies the full `.next` build + `node_modules`, which works but
-  produces a larger image than Next's standalone mode would. Worth
-  switching if image size matters to you.
+Rebuild the worker after changing the worker Dockerfile or Compose socket
+mount:
+
+```bash
+docker compose up -d --build worker
+```
+
+Then confirm `docker compose exec worker docker info` succeeds. Deployment
+revisions can be checked with `orbit deployments list` and
+`orbit deployments logs <deployment-id>`.
+
+### Deploying a nested React app
+
+From the CodeOrbit repository root, push the current commit and specify the
+React app's directory:
+
+```bash
+orbit push origin <branch>
+orbit deploy react-testing --root-directory react-testing --branch main --environment preview
+orbit deployments list
+orbit deployments logs <deployment-id>
+```
+
+The root directory is the build context, so only that app's files (including
+its `package.json` and lockfile) are built. Vite React apps use `npm run build`
+and serve the generated `dist` directory with nginx on port `3000`. Use `--branch` when the current
+local branch has a different name from the remote branch containing the commit.
 
 ## Environment variables
 

@@ -20,4 +20,4 @@ COPY --from=build /repo/apps/web/package.json ./package.json
 COPY --from=build /repo/node_modules /repo/node_modules
 
 EXPOSE 3000
-CMD ["npx", "next", "start", "-p", "3000"]
+CMD ["sh", "-c", "npx next start -p ${PORT:-3000}"]

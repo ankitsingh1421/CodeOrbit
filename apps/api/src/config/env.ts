@@ -28,7 +28,7 @@ export function loadEnv(): Env {
   const fallbackSecretKey = Buffer.alloc(32, 1).toString("base64");
   return {
     nodeEnv,
-    port: Number(process.env.API_PORT ?? 4000),
+    port: Number(process.env.API_PORT ?? process.env.PORT ?? 4000),
     mongodbUri: process.env.MONGODB_URI ?? "mongodb://localhost:27017/codeorbit",
     jwtAccessSecret: process.env.JWT_ACCESS_SECRET ?? "development-only-access-secret",
     jwtRefreshSecret: process.env.JWT_REFRESH_SECRET ?? "development-only-refresh-secret",

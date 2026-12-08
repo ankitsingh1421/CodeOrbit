@@ -1,69 +1,149 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { AppCommandPalette } from "@/components/AppCommandPalette";
 import { useAuth } from "@/lib/auth";
 
 export function SiteHeader() {
-  const { session, logout, loading } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   const pathname = usePathname();
-  const isProduct = pathname !== "/";
+  const { session, logout } = useAuth();
+  const username = session?.user.username ?? null;
+  const isLanding = pathname === "/";
+  const isAuthPage = pathname === "/signup" || pathname === "/login";
+
+  useEffect(() => {
+    function openCommandMenu(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCommandOpen(true);
+        setMenuOpen(false);
+      }
+    }
+    window.addEventListener("keydown", openCommandMenu);
+    return () => window.removeEventListener("keydown", openCommandMenu);
+  }, []);
+
+  const closeCommand = useCallback(() => setCommandOpen(false), []);
+
+  async function signOut() {
+    setLogoutError("");
+    try {
+      await logout();
+    } catch (error) {
+      setLogoutError(
+        error instanceof Error
+          ? `Signed out locally; API sign-out failed: ${error.message}`
+          : "Signed out locally; API sign-out failed.",
+      );
+    }
+  }
+
+  const navigation = !username
+    ? [
+        { label: "Product", href: "/#product-tour" },
+        { label: "Solutions", href: "/#features" },
+        { label: "Open source", href: "/#open-source" },
+        { label: "Pricing", href: "/#pricing" },
+      ]
+    : [
+        { label: "Dashboard", href: "/dashboard" },
+        { label: "Repositories", href: "/dashboard" },
+      ];
+
+  if (isAuthPage) return null;
 
   return (
-    <header className={`site-header ${isProduct ? "site-header-product" : ""}`}>
-      <div className="site-header-inner">
-        <Link href="/" className="flex items-center gap-2 no-underline">
-          <OrbitMark />
-          <span className="wordmark">CodeOrbit</span>
-        </Link>
-
-        {!isProduct && (
-          <nav className="landing-nav">
-            <span>Platform <i /></span>
-            <span>Solutions <i /></span>
-            <span>Resources <i /></span>
-            <span>Open source <i /></span>
-            <span>Enterprise <i /></span>
-            <span>Pricing</span>
-          </nav>
-        )}
-
-        <nav className="header-actions">
-          {!loading && session ? (
-            <>
-              <Link href="/dashboard" className="header-icon-link" title="Dashboard">⌂</Link>
-              <Link href={`/${session.user.username}`} className="avatar" title="Profile">
-                {session.user.username.slice(0, 1).toUpperCase()}
-              </Link>
-              <button onClick={logout} className="header-link">Sign out</button>
-            </>
-          ) : (
-            !loading && (
+    <>
+      <header className="site-header">
+        <div className="header-inner">
+          <div className="header-brand-group">
+            <Link href="/" className="brand" onClick={() => setMenuOpen(false)}>
+              <Image src="/logo.svg" alt="" width={30} height={30} priority />
+              <span>CodeOrbit</span>
+            </Link>
+            <nav
+              className={`header-nav${menuOpen ? " header-nav-open" : ""}`}
+              aria-label="Main navigation"
+            >
+              {navigation.map((item) => (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  className="header-link"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+          </div>
+          <div className="header-actions">
+            {!isLanding && username && (
               <>
-                <button className="search-button">Search <kbd>/</kbd></button>
+                <button
+                  type="button"
+                  className="header-search-trigger"
+                  onClick={() => setCommandOpen(true)}
+                  aria-label="Search CodeOrbit commands"
+                >
+                  <span aria-hidden="true">⌕</span>
+                  <span>Search or jump to...</span>
+                  <kbd>⌘ K</kbd>
+                </button>
+                <Link
+                  href="/new"
+                  className="icon-btn"
+                  aria-label="Create a new repository"
+                  title="New repository"
+                >
+                  ＋
+                </Link>
+                <Link href={`/${username}`} className="row gap-2">
+                  <span className="avatar">{username.slice(0, 2).toUpperCase()}</span>
+                  <span className="header-link">{username}</span>
+                </Link>
+                <button className="btn btn-quiet btn-sm" onClick={signOut}>
+                  Sign out
+                </button>
+              </>
+            )}
+            {(isLanding || !username) && (
+              <>
                 <Link href="/login" className="header-link">
                   Sign in
                 </Link>
-                <Link href="/register" className="header-signup">
+                <Link href="/signup" className="btn btn-secondary btn-sm">
                   Sign up
                 </Link>
               </>
-            )
-          )}
-        </nav>
-      </div>
-    </header>
-  );
-}
-
-/** The wordmark's icon: a small dot orbiting a ring — echoes the
- * commit-track motif used throughout the app (a node moving along a
- * path), rendered small enough to work as a favicon-scale mark. */
-function OrbitMark() {
-  return (
-    <svg className="orbit-mark" width="30" height="30" viewBox="0 0 30 30" fill="none" aria-hidden>
-      <circle cx="15" cy="15" r="11" stroke="currentColor" strokeWidth="2" />
-      <circle cx="15" cy="4" r="3.5" fill="currentColor" />
-    </svg>
+            )}
+            <button
+              className="header-menu-toggle"
+              type="button"
+              aria-label={menuOpen ? "Close navigation" : "Open navigation"}
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((current) => !current)}
+            >
+              <span />
+              <span />
+            </button>
+          </div>
+        </div>
+      </header>
+      {logoutError && (
+        <p className="notice" role="status">
+          {logoutError}
+        </p>
+      )}
+      {commandOpen && (
+        <AppCommandPalette username={username ?? "developer"} onClose={closeCommand} />
+      )}
+    </>
   );
 }

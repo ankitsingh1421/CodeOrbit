@@ -48,6 +48,7 @@ describe("repository deployments", () => {
         environment: "production",
         config: {
           framework: "nextjs",
+          rootDirectory: "frontend",
           installCommand: "npm install",
           buildCommand: "npm run build",
           startCommand: "npm run start",
@@ -60,6 +61,7 @@ describe("repository deployments", () => {
     expect(res.status).toBe(201);
     expect(res.body.project.name).toBe("my-project");
     expect(res.body.project.framework).toBe("nextjs");
+    expect(res.body.project.config.rootDirectory).toBe("frontend");
     expect(res.body.deployment.status).toBe("queued");
     expect(res.body.deployment.environment).toBe("production");
     expect(res.body.deployment.commitHash).toHaveLength(64);
