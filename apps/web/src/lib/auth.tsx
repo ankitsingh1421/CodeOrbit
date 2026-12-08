@@ -14,7 +14,7 @@ interface AuthContextValue {
   loading: boolean;
   login: (login: string, password: string) => Promise<void>;
   register: (username: string, email: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const STORAGE_KEY = "codeorbit.session";
@@ -58,7 +58,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [persist],
   );
 
-  const logout = useCallback(() => persist(null), [persist]);
+  const logout = useCallback(() => {
+    if (!session) {
+      persist(null);
+      return Promise.resolve();
+    }
+    return api.logout(session.refreshToken, session.accessToken).finally(() => persist(null));
+  }, [persist, session]);
 
   const value = useMemo(
     () => ({ session, loading, login, register, logout }),

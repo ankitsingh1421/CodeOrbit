@@ -12,7 +12,7 @@
  * end-to-end; docs/authentication.md calls out the production upgrade.
  */
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
 
 export class ApiError extends Error {
   constructor(
@@ -25,14 +25,26 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...init.headers,
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...init.headers,
+      },
+    });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new ApiError(
+        `Could not reach the CodeOrbit API at ${API_BASE_URL}. Start the API server and make sure its CORS origin includes this web app.`,
+        "API_UNREACHABLE",
+        0,
+      );
+    }
+    throw error;
+  }
 
   if (res.status === 204) return undefined as T;
 
@@ -54,6 +66,9 @@ export interface UserSummary {
   displayName: string;
   bio: string;
   createdAt: string;
+  website?: string;
+  location?: string;
+  avatarUrl?: string;
 }
 
 export interface RepositorySummary {
@@ -94,7 +109,10 @@ export interface IssueSummary {
   title: string;
   body: string;
   state: "open" | "closed";
+  authorId?: string;
+  labels?: string[];
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface PullRequestSummary {
@@ -105,8 +123,10 @@ export interface PullRequestSummary {
   sourceBranch: string;
   targetBranch: string;
   state: "open" | "merged" | "closed";
+  authorId?: string;
   mergeCommitHash?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface PipelineSummary {
@@ -116,6 +136,9 @@ export interface PipelineSummary {
   status: "queued" | "running" | "success" | "failed" | "cancelled";
   trigger: "push" | "pull_request";
   createdAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+  logs?: string;
 }
 
 export const api = {
@@ -136,10 +159,15 @@ export const api = {
 
   me: (token: string) => request<{ id: string; username: string }>("/api/auth/me", {}, token),
 
-  listRepos: (owner: string, token?: string) =>
-    request<RepositorySummary[]>(`/api/repos/${owner}`, {}, token).catch(
-      () => [] as RepositorySummary[],
+  logout: (refreshToken: string, token: string) =>
+    request<void>(
+      "/api/auth/logout",
+      { method: "POST", body: JSON.stringify({ refreshToken }) },
+      token,
     ),
+
+  listRepos: (owner: string, token?: string) =>
+    request<RepositorySummary[]>(`/api/repos/${encodeURIComponent(owner)}`, {}, token),
 
   createRepo: (
     input: { name: string; description?: string; visibility?: "public" | "private" },
@@ -152,30 +180,53 @@ export const api = {
     ),
 
   getRepo: (owner: string, repo: string, token?: string) =>
-    request<RepositorySummary>(`/api/repos/${owner}/${repo}`, {}, token),
+    request<RepositorySummary>(
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+      {},
+      token,
+    ),
 
   listBranches: (owner: string, repo: string, token?: string) =>
-    request<BranchSummary[]>(`/api/repos/${owner}/${repo}/branches`, {}, token),
+    request<BranchSummary[]>(
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches`,
+      {},
+      token,
+    ),
 
   listCommits: (owner: string, repo: string, branch: string, token?: string) =>
-    request<CommitSummary[]>(`/api/repos/${owner}/${repo}/commits?branch=${branch}`, {}, token),
+    request<CommitSummary[]>(
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits?branch=${encodeURIComponent(branch)}`,
+      {},
+      token,
+    ),
 
   getTree: (owner: string, repo: string, branch: string, subPath: string, token?: string) =>
     request<{ commitHash: string; entries: TreeEntry[] }>(
-      `/api/repos/${owner}/${repo}/tree/${branch}${subPath ? `?path=${encodeURIComponent(subPath)}` : ""}`,
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tree/${encodeURIComponent(branch)}${subPath ? `?path=${encodeURIComponent(subPath)}` : ""}`,
       {},
       token,
     ),
 
   getBlob: (owner: string, repo: string, branch: string, filePath: string, token?: string) =>
     request<{ path: string; hash: string; content: string }>(
-      `/api/repos/${owner}/${repo}/blob/${branch}/${filePath}`,
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/blob/${encodeURIComponent(branch)}/${filePath.split("/").map(encodeURIComponent).join("/")}`,
       {},
       token,
     ),
 
   listIssues: (owner: string, repo: string, token?: string) =>
-    request<IssueSummary[]>(`/api/repos/${owner}/${repo}/issues`, {}, token),
+    request<IssueSummary[]>(
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues`,
+      {},
+      token,
+    ),
+
+  getIssue: (owner: string, repo: string, number: number, token?: string) =>
+    request<IssueSummary>(
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${number}`,
+      {},
+      token,
+    ),
 
   createIssue: (
     owner: string,
@@ -184,7 +235,7 @@ export const api = {
     token: string,
   ) =>
     request<IssueSummary>(
-      `/api/repos/${owner}/${repo}/issues`,
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues`,
       {
         method: "POST",
         body: JSON.stringify(input),
@@ -193,15 +244,63 @@ export const api = {
     ),
 
   listPulls: (owner: string, repo: string, token?: string) =>
-    request<PullRequestSummary[]>(`/api/repos/${owner}/${repo}/pulls`, {}, token),
+    request<PullRequestSummary[]>(
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls`,
+      {},
+      token,
+    ),
+
+  getPull: (owner: string, repo: string, number: number, token?: string) =>
+    request<PullRequestSummary>(
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${number}`,
+      {},
+      token,
+    ),
+
+  createPull: (
+    owner: string,
+    repo: string,
+    input: { title: string; body?: string; sourceBranch: string; targetBranch: string },
+    token: string,
+  ) =>
+    request<PullRequestSummary>(
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls`,
+      { method: "POST", body: JSON.stringify(input) },
+      token,
+    ),
 
   mergePull: (owner: string, repo: string, number: number, token: string) =>
     request<PullRequestSummary>(
-      `/api/repos/${owner}/${repo}/pulls/${number}/merge`,
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${number}/merge`,
       { method: "POST" },
       token,
     ),
 
   listPipelines: (owner: string, repo: string, token?: string) =>
-    request<PipelineSummary[]>(`/api/repos/${owner}/${repo}/actions`, {}, token),
+    request<PipelineSummary[]>(
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions`,
+      {},
+      token,
+    ),
+
+  closeIssue: (owner: string, repo: string, number: number, token: string) =>
+    request<IssueSummary>(
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${number}/close`,
+      { method: "POST" },
+      token,
+    ),
+
+  reopenIssue: (owner: string, repo: string, number: number, token: string) =>
+    request<IssueSummary>(
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${number}/reopen`,
+      { method: "POST" },
+      token,
+    ),
+
+  closePull: (owner: string, repo: string, number: number, token: string) =>
+    request<PullRequestSummary>(
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${number}/close`,
+      { method: "POST" },
+      token,
+    ),
 };

@@ -1,143 +1,226 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/lib/auth";
-import { api, ApiError, type RepositorySummary } from "@/lib/api";
+import { api, type RepositorySummary } from "@/lib/api";
 
 export default function DashboardPage() {
+  const [query, setQuery] = useState("");
   const { session, loading } = useAuth();
-  const router = useRouter();
-  const [repos, setRepos] = useState<RepositorySummary[] | null>(null);
-  const [showCreate, setShowCreate] = useState(false);
+  const username = session?.user.username ?? "";
+  const [repositories, setRepositories] = useState<RepositorySummary[]>([]);
+  const [requestError, setRequestError] = useState("");
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    if (!loading && !session) router.push("/login");
-  }, [loading, session, router]);
-
-  useEffect(() => {
-    if (session) {
-      let active = true;
-      const refresh = () =>
-        api.listRepos(session.user.username, session.accessToken).then((next) => active && setRepos(next));
-      refresh();
-      const interval = window.setInterval(refresh, 15_000);
+    let active = true;
+    if (!session) {
+      setRepositories([]);
+      setLoaded(!loading);
       return () => {
         active = false;
-        window.clearInterval(interval);
       };
     }
-  }, [session]);
+    setLoaded(false);
+    setRequestError("");
+    api
+      .listRepos(username, session.accessToken)
+      .then((result) => {
+        if (active) setRepositories(result);
+      })
+      .catch((error: unknown) => {
+        if (active)
+          setRequestError(error instanceof Error ? error.message : "Could not load repositories.");
+      })
+      .finally(() => {
+        if (active) setLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loading, session, username]);
 
-  if (!session) return null;
-
-  return (
-    <div>
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="eyebrow">Mission control</p>
-          <h1 className="text-2xl font-semibold text-ink">Your repositories</h1>
-        </div>
-        <button onClick={() => setShowCreate((v) => !v)} className="btn-primary">
-          New repository
-        </button>
-      </div>
-
-      {showCreate && (
-        <CreateRepoForm
-          token={session.accessToken}
-          onCreated={(repo) => {
-            setRepos((prev) => [repo, ...(prev ?? [])]);
-            setShowCreate(false);
-          }}
-        />
-      )}
-
-      <div className="mt-6 flex flex-col divide-y divide-border rounded-lg border border-border">
-        {repos === null && <p className="p-4 text-sm text-ink-muted">Loading…</p>}
-        {repos?.length === 0 && (
-          <p className="p-4 text-sm text-ink-muted">No repositories yet — create your first one above.</p>
-        )}
-        {repos?.map((repo) => (
-          <Link
-            key={repo.id}
-            href={`/${repo.owner}/${repo.name}`}
-            className="flex items-center justify-between p-4 no-underline hover:bg-surface"
-          >
-            <div>
-              <p className="font-mono text-sm text-amber">
-                {repo.owner}/{repo.name}
-              </p>
-              {repo.description && <p className="mt-1 text-sm text-ink-muted">{repo.description}</p>}
-            </div>
-            <span className="badge bg-surface2 text-ink-muted">{repo.visibility}</span>
-          </Link>
-        ))}
-      </div>
-    </div>
+  const repos = useMemo(
+    () =>
+      repositories.filter((repo) =>
+        `${repo.name} ${repo.description}`.toLowerCase().includes(query.toLowerCase()),
+      ),
+    [query, repositories],
   );
-}
-
-function CreateRepoForm({
-  token,
-  onCreated,
-}: {
-  token: string;
-  onCreated: (repo: RepositorySummary) => void;
-}) {
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [visibility, setVisibility] = useState<"public" | "private">("public");
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setSubmitting(true);
-    try {
-      const repo = await api.createRepo({ name, description, visibility }, token);
-      onCreated(repo);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong.");
-    } finally {
-      setSubmitting(false);
-    }
-  }
 
   return (
-    <form onSubmit={handleSubmit} className="card mt-4 flex flex-col gap-3 p-4">
-      <div>
-        <label className="mb-1 block text-sm text-ink-muted">Repository name</label>
-        <input className="input" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+    <>
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">Your workspace</p>
+          <h1>Good morning, {session?.user.displayName || username || "developer"}</h1>
+          <p>Your projects are ready when you are.</p>
+        </div>
+        <Link href="/new" className="btn btn-primary">
+          ＋ New repository
+        </Link>
       </div>
-      <div>
-        <label className="mb-1 block text-sm text-ink-muted">Description (optional)</label>
-        <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} />
-      </div>
-      <div className="flex gap-4 text-sm">
-        <label className="flex items-center gap-2">
-          <input
-            type="radio"
-            checked={visibility === "public"}
-            onChange={() => setVisibility("public")}
-          />
-          Public
-        </label>
-        <label className="flex items-center gap-2">
-          <input
-            type="radio"
-            checked={visibility === "private"}
-            onChange={() => setVisibility("private")}
-          />
-          Private
-        </label>
-      </div>
-      {error && <p className="text-sm text-coral">{error}</p>}
-      <button type="submit" disabled={submitting} className="btn-primary w-fit disabled:opacity-60">
-        {submitting ? "Creating…" : "Create repository"}
-      </button>
-    </form>
+      {loading ? (
+        <div className="empty" role="status">
+          Loading your workspace…
+        </div>
+      ) : !session ? (
+        <div className="empty">
+          <strong>Sign in to see your workspace</strong>
+          Your repositories and activity will appear here after you connect your CodeOrbit account.
+          <Link href="/login" className="btn btn-primary">
+            Sign in
+          </Link>
+        </div>
+      ) : (
+        <>
+          {requestError && (
+            <p className="notice" role="alert">
+              Could not load repositories: {requestError}
+            </p>
+          )}
+          {!loaded && (
+            <p className="small muted" role="status">
+              Loading repositories…
+            </p>
+          )}
+          <div className="dashboard-grid">
+            <aside className="dashboard-sidebar">
+              <div className="side-heading">
+                <span>Your repositories</span>
+                <Link href="/new" className="text-link">
+                  ＋
+                </Link>
+              </div>
+              <input
+                className="field repo-search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Find a repository..."
+                aria-label="Find a repository"
+              />
+              {repos.map((repo) => (
+                <Link className="mini-repo" href={`/${repo.owner}/${repo.name}`} key={repo.name}>
+                  <span className="repo-monogram">{repo.name.slice(0, 1).toUpperCase()}</span>
+                  <span>{repo.name}</span>
+                </Link>
+              ))}
+              <Link href="/new" className="mini-repo muted">
+                ＋ Create repository
+              </Link>
+            </aside>
+
+            <section>
+              <div className="card dash-section">
+                <div className="dash-section-head">
+                  <h2 className="section-title">Recent activity</h2>
+                </div>
+                <p className="small muted">
+                  Activity history will appear here when the API exposes an activity feed.
+                </p>
+              </div>
+              <div className="dash-section-head">
+                <h2 className="section-title">
+                  Your repositories <span className="tab-count">{repos.length}</span>
+                </h2>
+                <Link href="/new" className="text-link small">
+                  ＋ New repository
+                </Link>
+              </div>
+              <div className="list-card">
+                {repos.slice(0, 4).map((repo) => (
+                  <div className="list-row" key={repo.name}>
+                    <div className="row gap-3">
+                      <span className="repo-monogram">{repo.name.slice(0, 1).toUpperCase()}</span>
+                      <div>
+                        <Link href={`/${repo.owner}/${repo.name}`} className="issue-title">
+                          {repo.name}
+                        </Link>
+                        <p className="small muted" style={{ margin: "3px 0 0" }}>
+                          {repo.description}
+                        </p>
+                        <div className="row gap-3" style={{ marginTop: 7 }}>
+                          <span className="tiny muted">
+                            <i
+                              style={{
+                                display: "inline-block",
+                                width: 8,
+                                height: 8,
+                                borderRadius: "50%",
+                                background: "var(--brand-primary)",
+                                marginRight: 5,
+                              }}
+                            />
+                            {repo.visibility === "public"
+                              ? "Public repository"
+                              : "Private repository"}
+                          </span>
+                          <span className="tiny muted">
+                            Updated {new Date(repo.updatedAt).toLocaleDateString()}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <span className="pill">{repo.visibility}</span>
+                  </div>
+                ))}
+                {loaded && !requestError && !repos.length && (
+                  <div className="empty">
+                    <strong>No repositories yet</strong>
+                    Create a repository to start building.
+                    <Link href="/new" className="btn btn-primary">
+                      Create repository
+                    </Link>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            <aside className="dashboard-aside">
+              <div className="card dash-section">
+                <div className="dash-section-head">
+                  <h2 className="section-title">Quick start</h2>
+                  <span className="pill pill-green">Orbit CLI</span>
+                </div>
+                <p className="small muted">Connect a local project to CodeOrbit.</p>
+                <div className="starter">
+                  <span className="tiny muted">Already have a project?</span>
+                  <code>
+                    orbit remote add origin
+                    <br />
+                    https://codeorbit.dev/{username}/project
+                  </code>
+                </div>
+                <Link href="/new" className="btn btn-secondary btn-sm" style={{ marginTop: 12 }}>
+                  Create your first repository
+                </Link>
+              </div>
+              <div className="card dash-section">
+                <h2 className="section-title">Your week</h2>
+                <p className="small muted" style={{ margin: "6px 0 15px" }}>
+                  Keep your momentum going.
+                </p>
+                <div className="row gap-3">
+                  <span style={{ fontSize: 24, fontWeight: 750 }}>—</span>
+                  <span className="small muted">
+                    contribution data
+                    <br />
+                    is not available yet
+                  </span>
+                </div>
+                <Link
+                  href={`/${username}`}
+                  className="text-link small"
+                  style={{ display: "inline-block", marginTop: 14 }}
+                >
+                  View your profile →
+                </Link>
+              </div>
+            </aside>
+          </div>
+        </>
+      )}
+    </>
   );
 }

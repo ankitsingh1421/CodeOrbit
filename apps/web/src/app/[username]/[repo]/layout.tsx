@@ -1,51 +1,90 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useParams } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/lib/auth";
+import { api } from "@/lib/api";
 
-const TABS = [
-  { key: "code", label: "Code", href: "" },
-  { key: "issues", label: "Issues", href: "/issues" },
-  { key: "pulls", label: "Pull Requests", href: "/pulls" },
-  { key: "actions", label: "Actions", href: "/actions" },
+const tabs = [
+  { label: "Code", suffix: "" },
+  { label: "Issues", suffix: "/issues", count: "4" },
+  { label: "Pull requests", suffix: "/pulls", count: "2" },
+  { label: "Actions", suffix: "/runs" },
+  { label: "Commits", suffix: "/commits" },
 ];
 
 export default function RepoLayout({ children }: { children: React.ReactNode }) {
+  const { username, repo } = useParams<{ username: string; repo: string }>();
   const pathname = usePathname();
-  const params = useParams<{ username: string; repo: string }>();
-  const base = `/${params.username}/${params.repo}`;
+  const { session } = useAuth();
+  const [visibility, setVisibility] = useState("Public");
+  const [description, setDescription] = useState("");
+  const [repoError, setRepoError] = useState("");
+  const base = `/${username}/${repo}`;
+
+  useEffect(() => {
+    let active = true;
+    setRepoError("");
+    api
+      .getRepo(String(username), String(repo), session?.accessToken)
+      .then((repository) => {
+        if (!active) return;
+        setVisibility(repository.visibility === "private" ? "Private" : "Public");
+        setDescription(repository.description);
+      })
+      .catch((error: unknown) => {
+        if (active)
+          setRepoError(
+            error instanceof Error ? error.message : "Could not load repository details.",
+          );
+      });
+    return () => {
+      active = false;
+    };
+  }, [repo, session?.accessToken, username]);
 
   return (
-    <div>
-      <div className="mb-6 flex items-baseline gap-2">
-        <Link href={`/${params.username}`} className="text-ink-muted no-underline hover:text-ink">
-          {params.username}
-        </Link>
-        <span className="text-ink-muted">/</span>
-        <h1 className="font-mono text-xl font-medium text-ink">{params.repo}</h1>
+    <>
+      <div className="row between" style={{ flexWrap: "wrap", gap: 12, marginBottom: 8 }}>
+        <div className="repo-title">
+          <span className="repo-monogram">{String(repo).slice(0, 1).toUpperCase()}</span>
+          <Link href={`/${username}`}>{username}</Link>
+          <span className="muted">/</span>
+          <strong>{repo}</strong>
+          <span className="pill">{visibility}</span>
+        </div>
+        <div className="row gap-2">
+          <button className="btn btn-secondary btn-sm">
+            ☆ Star <span className="tab-count">128</span>
+          </button>
+          <button className="btn btn-secondary btn-sm">⑂ Fork</button>
+        </div>
       </div>
-
-      <nav className="mb-6 flex gap-1 border-b border-border">
-        {TABS.map((tab) => {
-          const href = base + tab.href;
-          const active = tab.href === "" ? pathname === base : pathname.startsWith(href);
+      {repoError && (
+        <p className="notice" role="alert">
+          Could not load repository details: {repoError}
+        </p>
+      )}
+      <p className="small muted" style={{ margin: "5px 0 0 30px" }}>
+        {description || `${String(repo).replaceAll("-", " ")} — project`}
+      </p>
+      <nav className="tabs" aria-label="Repository sections">
+        {tabs.map((tab) => {
+          const href = base + tab.suffix;
+          const active =
+            tab.suffix === ""
+              ? pathname === base
+              : pathname === href || pathname.startsWith(`${href}/`);
           return (
-            <Link
-              key={tab.key}
-              href={href}
-              className={`border-b-2 px-3 py-2 text-sm no-underline transition-colors ${
-                active
-                  ? "border-amber text-ink"
-                  : "border-transparent text-ink-muted hover:text-ink"
-              }`}
-            >
+            <Link key={tab.label} href={href} className={`tab${active ? " tab-active" : ""}`}>
               {tab.label}
+              {tab.count && <span className="tab-count">{tab.count}</span>}
             </Link>
           );
         })}
       </nav>
-
       {children}
-    </div>
+    </>
   );
 }
