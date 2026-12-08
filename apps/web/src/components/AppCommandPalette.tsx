@@ -5,11 +5,8 @@ import { useRouter } from "next/navigation";
 
 const commandItems = [
   { title: "Go to dashboard", href: "/dashboard", keywords: "home workspace" },
-  { title: "Browse projects", href: "/projects", keywords: "boards planning" },
-  { title: "Browse packages", href: "/packages", keywords: "registry releases" },
   { title: "Create a repository", href: "/new", keywords: "new code" },
   { title: "Open your profile", href: (username: string) => `/${username}`, keywords: "account" },
-  { title: "Open settings", href: "/settings", keywords: "preferences security" },
 ];
 
 export function AppCommandPalette({

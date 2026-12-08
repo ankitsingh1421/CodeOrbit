@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { randomBytes, createHash } from "node:crypto";
-import type { Stores, UserRecord } from "../repositories/interfaces.js";
+import type { AccessTokenScope, Stores, UserRecord } from "../repositories/interfaces.js";
 import type { Env } from "../config/env.js";
 
 export class AuthError extends Error {
@@ -17,6 +17,11 @@ export class AuthError extends Error {
 export interface AccessTokenPayload {
   sub: string; // user id
   username: string;
+}
+
+export interface AuthenticatedCredential {
+  payload: AccessTokenPayload;
+  scopes: AccessTokenScope[] | null;
 }
 
 export interface AuthTokens {
@@ -93,6 +98,9 @@ export function createAuthService(stores: Stores, env: Env) {
       website: "",
       location: "",
       avatarUrl: "",
+      company: "",
+      pronouns: "",
+      status: "",
     });
 
     const tokens = await issueTokens(user);
@@ -175,9 +183,8 @@ export function createAuthService(stores: Stores, env: Env) {
     if (newPassword.length < 8) {
       throw new AuthError("Password must be at least 8 characters.", "WEAK_PASSWORD", 400);
     }
-    // NOTE: UserStore doesn't currently expose an update(); documented as
-    // a known gap — production would add `UserStore.update()` here.
-    void newPassword;
+    const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+    await stores.users.update(userId, { passwordHash });
   }
 
   function verifyAccessToken(token: string): AccessTokenPayload {
@@ -188,6 +195,25 @@ export function createAuthService(stores: Stores, env: Env) {
     }
   }
 
+  async function verifyBearerToken(token: string): Promise<AuthenticatedCredential> {
+    try {
+      return { payload: verifyAccessToken(token), scopes: null };
+    } catch (error) {
+      if (!token.startsWith("co_")) throw error;
+    }
+
+    const record = await stores.personalAccessTokens.findByHash(hashRefreshToken(token));
+    if (!record) {
+      throw new AuthError("Invalid or revoked access token.", "INVALID_TOKEN", 401);
+    }
+    const user = await stores.users.findById(record.userId);
+    if (!user) throw new AuthError("User not found.", "USER_NOT_FOUND", 401);
+    return {
+      payload: { sub: user.id, username: user.username },
+      scopes: record.scopes,
+    };
+  }
+
   return {
     register,
     login,
@@ -195,6 +221,7 @@ export function createAuthService(stores: Stores, env: Env) {
     logout,
     changePassword,
     verifyAccessToken,
+    verifyBearerToken,
     sanitizeUser,
   };
 }

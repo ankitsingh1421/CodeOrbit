@@ -8,8 +8,8 @@ import { api } from "@/lib/api";
 
 const tabs = [
   { label: "Code", suffix: "" },
-  { label: "Issues", suffix: "/issues", count: "4" },
-  { label: "Pull requests", suffix: "/pulls", count: "2" },
+  { label: "Issues", suffix: "/issues" },
+  { label: "Pull requests", suffix: "/pulls" },
   { label: "Actions", suffix: "/runs" },
   { label: "Commits", suffix: "/commits" },
 ];
@@ -54,12 +54,6 @@ export default function RepoLayout({ children }: { children: React.ReactNode }) 
           <strong>{repo}</strong>
           <span className="pill">{visibility}</span>
         </div>
-        <div className="row gap-2">
-          <button className="btn btn-secondary btn-sm">
-            ☆ Star <span className="tab-count">128</span>
-          </button>
-          <button className="btn btn-secondary btn-sm">⑂ Fork</button>
-        </div>
       </div>
       {repoError && (
         <p className="notice" role="alert">
@@ -79,7 +73,6 @@ export default function RepoLayout({ children }: { children: React.ReactNode }) 
           return (
             <Link key={tab.label} href={href} className={`tab${active ? " tab-active" : ""}`}>
               {tab.label}
-              {tab.count && <span className="tab-count">{tab.count}</span>}
             </Link>
           );
         })}

@@ -55,7 +55,7 @@ export default function DashboardPage() {
         <div>
           <p className="eyebrow">Your workspace</p>
           <h1>Good morning, {session?.user.displayName || username || "developer"}</h1>
-          <p>Your projects are ready when you are.</p>
+          <p>Your repositories are ready when you are.</p>
         </div>
         <Link href="/new" className="btn btn-primary">
           ＋ New repository

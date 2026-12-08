@@ -8,6 +8,7 @@
  */
 
 export type RepoRole = "owner" | "admin" | "maintain" | "write" | "read";
+export type AccessTokenScope = "repo" | "read:user";
 
 export interface UserRecord {
   id: string;
@@ -19,6 +20,57 @@ export interface UserRecord {
   website: string;
   location: string;
   avatarUrl: string;
+  company: string;
+  pronouns: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface UserPreferencesRecord {
+  userId: string;
+  appearance: "dark" | "light";
+  emailNotifications: boolean;
+  productUpdates: boolean;
+  mentions: boolean;
+}
+
+export interface ProjectBoardRecord {
+  id: string;
+  userId: string;
+  title: string;
+  description: string;
+  status: "Planned" | "In progress" | "Done";
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PackageEntryRecord {
+  id: string;
+  userId: string;
+  name: string;
+  description: string;
+  ecosystem: "npm" | "Container";
+  version: string;
+  visibility: "Public" | "Private";
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SshKeyRecord {
+  id: string;
+  userId: string;
+  title: string;
+  publicKey: string;
+  fingerprint: string;
+  createdAt: string;
+}
+
+export interface PersonalAccessTokenRecord {
+  id: string;
+  userId: string;
+  name: string;
+  scopes: AccessTokenScope[];
+  tokenHash: string;
   createdAt: string;
 }
 
@@ -62,6 +114,14 @@ export interface IssueRecord {
   updatedAt: string;
 }
 
+export interface IssueCommentRecord {
+  id: string;
+  issueId: string;
+  authorId: string;
+  body: string;
+  createdAt: string;
+}
+
 export interface PullRequestRecord {
   id: string;
   repositoryId: string;
@@ -76,6 +136,15 @@ export interface PullRequestRecord {
   updatedAt: string;
   mergeCommitHash?: string;
   previewDeploymentId?: string;
+}
+
+export interface PullRequestReviewRecord {
+  id: string;
+  pullRequestId: string;
+  reviewerId: string;
+  state: "approved" | "changes_requested" | "commented";
+  body: string;
+  createdAt: string;
 }
 
 export interface PipelineRecord {
@@ -96,6 +165,42 @@ export interface UserStore {
   findByUsername(username: string): Promise<UserRecord | null>;
   findByEmail(email: string): Promise<UserRecord | null>;
   findById(id: string): Promise<UserRecord | null>;
+  update(id: string, patch: Partial<UserRecord>): Promise<UserRecord | null>;
+}
+
+export interface UserPreferencesStore {
+  getByUserId(userId: string): Promise<UserPreferencesRecord | null>;
+  upsert(preferences: UserPreferencesRecord): Promise<UserPreferencesRecord>;
+}
+
+export interface ProjectBoardStore {
+  create(project: Omit<ProjectBoardRecord, "id" | "createdAt" | "updatedAt">): Promise<ProjectBoardRecord>;
+  listByUser(userId: string): Promise<ProjectBoardRecord[]>;
+  findByIdAndUser(id: string, userId: string): Promise<ProjectBoardRecord | null>;
+  update(id: string, userId: string, patch: Partial<ProjectBoardRecord>): Promise<ProjectBoardRecord | null>;
+  delete(id: string, userId: string): Promise<void>;
+}
+
+export interface PackageEntryStore {
+  create(entry: Omit<PackageEntryRecord, "id" | "createdAt" | "updatedAt">): Promise<PackageEntryRecord>;
+  listByUser(userId: string): Promise<PackageEntryRecord[]>;
+  findByIdAndUser(id: string, userId: string): Promise<PackageEntryRecord | null>;
+  update(id: string, userId: string, patch: Partial<PackageEntryRecord>): Promise<PackageEntryRecord | null>;
+  delete(id: string, userId: string): Promise<void>;
+}
+
+export interface SshKeyStore {
+  create(key: Omit<SshKeyRecord, "id" | "createdAt">): Promise<SshKeyRecord>;
+  listByUser(userId: string): Promise<SshKeyRecord[]>;
+  findByFingerprint(userId: string, fingerprint: string): Promise<SshKeyRecord | null>;
+  delete(id: string, userId: string): Promise<void>;
+}
+
+export interface PersonalAccessTokenStore {
+  create(token: Omit<PersonalAccessTokenRecord, "id" | "createdAt">): Promise<PersonalAccessTokenRecord>;
+  findByHash(tokenHash: string): Promise<PersonalAccessTokenRecord | null>;
+  listByUser(userId: string): Promise<PersonalAccessTokenRecord[]>;
+  delete(id: string, userId: string): Promise<void>;
 }
 
 export interface RepositoryStore {
@@ -124,6 +229,11 @@ export interface IssueStore {
   update(id: string, patch: Partial<IssueRecord>): Promise<IssueRecord | null>;
 }
 
+export interface IssueCommentStore {
+  create(comment: Omit<IssueCommentRecord, "id" | "createdAt">): Promise<IssueCommentRecord>;
+  listByIssue(issueId: string): Promise<IssueCommentRecord[]>;
+}
+
 export interface PullRequestStore {
   create(
     pr: Omit<PullRequestRecord, "id" | "number" | "createdAt" | "updatedAt" | "state">,
@@ -131,6 +241,11 @@ export interface PullRequestStore {
   listByRepository(repositoryId: string): Promise<PullRequestRecord[]>;
   findByRepositoryAndNumber(repositoryId: string, number: number): Promise<PullRequestRecord | null>;
   update(id: string, patch: Partial<PullRequestRecord>): Promise<PullRequestRecord | null>;
+}
+
+export interface PullRequestReviewStore {
+  create(review: Omit<PullRequestReviewRecord, "id" | "createdAt">): Promise<PullRequestReviewRecord>;
+  listByPullRequest(pullRequestId: string): Promise<PullRequestReviewRecord[]>;
 }
 
 export interface PipelineStore {
@@ -155,6 +270,7 @@ export type DeploymentStatus = "queued" | "building" | "running" | "succeeded" |
 
 export interface DeploymentConfigRecord {
   framework: DeploymentFramework;
+  rootDirectory: string;
   installCommand: string;
   buildCommand: string;
   startCommand: string;
@@ -304,11 +420,18 @@ export interface DeploymentArtifactStore {
  * seven separate constructor parameters. */
 export interface Stores {
   users: UserStore;
+  userPreferences: UserPreferencesStore;
+  projectBoards: ProjectBoardStore;
+  packages: PackageEntryStore;
+  sshKeys: SshKeyStore;
+  personalAccessTokens: PersonalAccessTokenStore;
   repositories: RepositoryStore;
   memberships: MembershipStore;
   sessions: SessionStore;
   issues: IssueStore;
+  issueComments: IssueCommentStore;
   pullRequests: PullRequestStore;
+  pullRequestReviews: PullRequestReviewStore;
   pipelines: PipelineStore;
   deploymentProjects: DeploymentProjectStore;
   deployments: DeploymentStore;

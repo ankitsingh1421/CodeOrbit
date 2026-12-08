@@ -19,6 +19,9 @@ const UserSchema = new Schema(
     website: { type: String, default: "" },
     location: { type: String, default: "" },
     avatarUrl: { type: String, default: "" },
+    company: { type: String, default: "" },
+    pronouns: { type: String, default: "" },
+    status: { type: String, default: "" },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );
@@ -197,6 +200,61 @@ const FollowSchema = new Schema(
 );
 FollowSchema.index({ followerId: 1, followingId: 1 }, { unique: true });
 
+const UserPreferencesSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true, unique: true, index: true },
+    appearance: { type: String, enum: ["dark", "light"], default: "dark" },
+    emailNotifications: { type: Boolean, default: true },
+    productUpdates: { type: Boolean, default: false },
+    mentions: { type: Boolean, default: true },
+  },
+  { timestamps: true },
+);
+
+const ProjectBoardSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    title: { type: String, required: true, trim: true, maxlength: 100 },
+    description: { type: String, default: "", maxlength: 500 },
+    status: { type: String, enum: ["Planned", "In progress", "Done"], default: "Planned" },
+  },
+  { timestamps: true },
+);
+
+const PackageEntrySchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    name: { type: String, required: true, trim: true, maxlength: 100 },
+    description: { type: String, default: "", maxlength: 500 },
+    ecosystem: { type: String, enum: ["npm", "Container"], required: true },
+    version: { type: String, required: true },
+    visibility: { type: String, enum: ["Public", "Private"], default: "Public" },
+  },
+  { timestamps: true },
+);
+PackageEntrySchema.index({ userId: 1, ecosystem: 1, name: 1, version: 1 }, { unique: true });
+
+const SshKeySchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    title: { type: String, required: true, trim: true, maxlength: 80 },
+    publicKey: { type: String, required: true },
+    fingerprint: { type: String, required: true },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+SshKeySchema.index({ userId: 1, fingerprint: 1 }, { unique: true });
+
+const PersonalAccessTokenSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    name: { type: String, required: true, trim: true, maxlength: 60 },
+    scopes: [{ type: String, enum: ["repo", "read:user"] }],
+    tokenHash: { type: String, required: true, unique: true, index: true },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+
 const DeploymentConfigSchema = new Schema(
   {
     framework: {
@@ -204,6 +262,7 @@ const DeploymentConfigSchema = new Schema(
       enum: ["nextjs", "react", "node", "static", "docker", "python", "vue", "angular", "unknown"],
       required: true,
     },
+    rootDirectory: { type: String, default: "." },
     installCommand: { type: String, default: "" },
     buildCommand: { type: String, default: "" },
     startCommand: { type: String, default: "" },
@@ -377,6 +436,11 @@ export const WebhookModel = mongoose.model("Webhook", WebhookSchema);
 export const WebhookDeliveryModel = mongoose.model("WebhookDelivery", WebhookDeliverySchema);
 export const StarModel = mongoose.model("Star", StarSchema);
 export const FollowModel = mongoose.model("Follow", FollowSchema);
+export const UserPreferencesModel = mongoose.model("UserPreferences", UserPreferencesSchema);
+export const ProjectBoardModel = mongoose.model("ProjectBoard", ProjectBoardSchema);
+export const PackageEntryModel = mongoose.model("PackageEntry", PackageEntrySchema);
+export const SshKeyModel = mongoose.model("SshKey", SshKeySchema);
+export const PersonalAccessTokenModel = mongoose.model("PersonalAccessToken", PersonalAccessTokenSchema);
 export const DeploymentProjectModel = mongoose.model("DeploymentProject", DeploymentProjectSchema);
 export const DeploymentModel = mongoose.model("Deployment", DeploymentSchema);
 export const DomainModel = mongoose.model("Domain", DomainSchema);

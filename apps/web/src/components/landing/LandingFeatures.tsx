@@ -4,21 +4,21 @@ const capabilities = [
   {
     icon: "⌘",
     title: "Code hosting",
-    description: "A clear home for your repositories, files, branches, and project history.",
-    items: ["Public and private repositories", "Code review and diffs", "Orbit CLI workflow"],
+    description: "A clear home for your repositories, files, branches, and commit history.",
+    items: ["Public and private repositories", "Browse repository files", "Branch and commit history"],
     id: "open-source",
   },
   {
     icon: "◉",
     title: "CI/CD Actions",
-    description: "Turn every push into a repeatable workflow your team can understand.",
-    items: ["Ordered pipeline steps", "Run status at a glance", "Readable job logs"],
+    description: "See workflow runs created for repository activity.",
+    items: ["Run status at a glance", "Branch and commit references", "Push and pull request triggers"],
   },
   {
     icon: "▦",
-    title: "Team planning",
-    description: "Keep ideas, issues, and pull requests connected to the code they improve.",
-    items: ["Issue tracking", "Pull request discussions", "Project boards"],
+    title: "Issues & pull requests",
+    description: "Track issues and move branch changes through a pull request workflow.",
+    items: ["Create and update issues", "Compare pushed branches", "Merge or close pull requests"],
   },
 ];
 
@@ -27,8 +27,8 @@ export function LandingFeatures() {
     <>
       <section className="landing-metrics" aria-label="CodeOrbit at a glance">
         <div>
-          <strong>20</strong>
-          <span>connected capabilities</span>
+          <strong>4</strong>
+          <span>API-backed workflows</span>
         </div>
         <div>
           <strong>1</strong>

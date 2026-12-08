@@ -75,8 +75,10 @@ services:
       REDIS_URL: redis://redis:6379
       SECRET_ENCRYPTION_KEY: ${SECRET_ENCRYPTION_KEY:?SECRET_ENCRYPTION_KEY must be set}
       CI_JOB_TIMEOUT_MS: 300000
+      CODEORBIT_RUNTIME_HOST: host.docker.internal
     volumes:
       - repo-storage:/data/storage
+      - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       mongodb:
         condition: service_healthy

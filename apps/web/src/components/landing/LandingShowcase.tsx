@@ -7,23 +7,19 @@ import { SpaceCharacters } from "./SpaceCharacters";
 const slides = [
   {
     name: "Code",
-    description: "Browse files, README content, branches, and project history in one place.",
+    description: "Browse repository files, branches, and commit history in one place.",
   },
   {
-    name: "Plan",
-    description: "Organize issues and project work so the next step stays clear.",
+    name: "Issues",
+    description: "Create issues and update their open or closed status.",
   },
   {
-    name: "Collaborate",
-    description: "Review changes, discuss decisions, and merge with confidence.",
+    name: "Pull requests",
+    description: "Compare pushed branches, then merge or close pull requests.",
   },
   {
-    name: "Automate",
-    description: "Run ordered checks and inspect the logs for every workflow.",
-  },
-  {
-    name: "Secure",
-    description: "Choose repository visibility and keep account controls close at hand.",
+    name: "Actions",
+    description: "Review workflow runs and their current status.",
   },
 ] as const;
 
@@ -73,8 +69,8 @@ export function LandingShowcase() {
             <span className="showcase-sidebar-title">WORKSPACE</span>
             <span className="showcase-nav-item active">Overview</span>
             <span className="showcase-nav-item">Repositories</span>
-            <span className="showcase-nav-item">Projects</span>
             <span className="showcase-nav-item">Issues</span>
+            <span className="showcase-nav-item">Pull requests</span>
             <span className="showcase-nav-item">Actions</span>
             <span className="showcase-sidebar-note">Your team, in orbit.</span>
           </aside>

@@ -4,7 +4,12 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
-import { api, type PullRequestSummary } from "@/lib/api";
+import {
+  api,
+  type ChangedFileSummary,
+  type PullRequestReviewSummary,
+  type PullRequestSummary,
+} from "@/lib/api";
 
 const sections = ["Conversation", "Commits", "Checks", "Files changed"] as const;
 type PullTab = (typeof sections)[number];
@@ -17,6 +22,12 @@ export default function PullRequestDetailPage() {
   }>();
   const { session } = useAuth();
   const [pull, setPull] = useState<PullRequestSummary | null>(null);
+  const [reviews, setReviews] = useState<PullRequestReviewSummary[]>([]);
+  const [files, setFiles] = useState<ChangedFileSummary[]>([]);
+  const [filesError, setFilesError] = useState("");
+  const [reviewState, setReviewState] = useState<PullRequestReviewSummary["state"]>("commented");
+  const [reviewBody, setReviewBody] = useState("");
+  const [reviewSaving, setReviewSaving] = useState(false);
   const [active, setActive] = useState<PullTab>("Conversation");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -26,16 +37,31 @@ export default function PullRequestDetailPage() {
     let activeRequest = true;
     setLoading(true);
     setError("");
-    api
-      .getPull(String(username), String(repo), Number(number), session?.accessToken)
-      .then((result) => activeRequest && setPull(result))
-      .catch(
-        (requestError: unknown) =>
-          activeRequest &&
+    Promise.allSettled([
+      api.getPull(String(username), String(repo), Number(number), session?.accessToken),
+      api.listPullReviews(String(username), String(repo), Number(number), session?.accessToken),
+      api.listPullFiles(String(username), String(repo), Number(number), session?.accessToken),
+    ])
+      .then(([pullResult, reviewResult, fileResult]) => {
+        if (!activeRequest) return;
+        if (pullResult.status === "rejected") {
           setError(
-            requestError instanceof Error ? requestError.message : "Could not load pull request.",
-          ),
-      )
+            pullResult.reason instanceof Error
+              ? pullResult.reason.message
+              : "Could not load pull request.",
+          );
+          return;
+        }
+        setPull(pullResult.value);
+        if (reviewResult.status === "fulfilled") setReviews(reviewResult.value);
+        else setError("Pull request loaded, but its reviews could not be loaded.");
+        if (fileResult.status === "fulfilled") setFiles(fileResult.value);
+        else setFilesError(
+          fileResult.reason instanceof Error
+            ? fileResult.reason.message
+            : "Changed files could not be loaded.",
+        );
+      })
       .finally(() => activeRequest && setLoading(false));
     return () => {
       activeRequest = false;
@@ -61,6 +87,28 @@ export default function PullRequestDetailPage() {
       );
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function submitReview(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session || !pull) return;
+    setReviewSaving(true);
+    setError("");
+    try {
+      const created = await api.createPullReview(
+        String(username),
+        String(repo),
+        pull.number,
+        { state: reviewState, body: reviewBody },
+        session.accessToken,
+      );
+      setReviews((current) => [...current, created]);
+      setReviewBody("");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not submit review.");
+    } finally {
+      setReviewSaving(false);
     }
   }
 
@@ -137,13 +185,58 @@ export default function PullRequestDetailPage() {
                   <p className="small issue-body">{pull.body || "No description provided."}</p>
                 </div>
               </article>
+              {reviews.map((review) => (
+                <article className="timeline-item" key={review.id}>
+                  <div className="card-flat issue-thread-card">
+                    <div className="row gap-2">
+                      <strong className="small">
+                        {session?.user.id === review.reviewerId ? session.user.username : "Contributor"}
+                      </strong>
+                      <span className="pill">{review.state.replace("_", " ")}</span>
+                      <span className="tiny muted">{new Date(review.createdAt).toLocaleString()}</span>
+                    </div>
+                    {review.body && <p className="small issue-body">{review.body}</p>}
+                  </div>
+                </article>
+              ))}
               <article className="timeline-item">
-                <div className="card-flat issue-thread-card">
-                  <strong className="small">Discussion</strong>
-                  <p className="small muted issue-body">
-                    Pull request comments and reviewer assignments are not exposed by the API yet.
-                  </p>
-                </div>
+                <form className="card-flat issue-thread-card" onSubmit={submitReview}>
+                  <strong className="small">Review this pull request</strong>
+                  <label className="label" htmlFor="review-state">Review action</label>
+                  <select
+                    id="review-state"
+                    className="select"
+                    value={reviewState}
+                    onChange={(event) =>
+                      setReviewState(event.target.value as PullRequestReviewSummary["state"])
+                    }
+                  >
+                    <option value="commented">Comment</option>
+                    <option value="approved">Approve</option>
+                    <option value="changes_requested">Request changes</option>
+                  </select>
+                  <label className="label" htmlFor="review-body">Review comment</label>
+                  <textarea
+                    id="review-body"
+                    className="textarea"
+                    rows={4}
+                    maxLength={10_000}
+                    required={reviewState === "commented"}
+                    value={reviewBody}
+                    onChange={(event) => setReviewBody(event.target.value)}
+                    disabled={!session || pull.state !== "open"}
+                  />
+                  <div className="row between" style={{ marginTop: 10 }}>
+                    {!session && <span className="help">Sign in to review.</span>}
+                    <button
+                      type="submit"
+                      className="btn btn-primary btn-sm"
+                      disabled={!session || pull.state !== "open" || reviewSaving}
+                    >
+                      {reviewSaving ? "Submitting…" : "Submit review"}
+                    </button>
+                  </div>
+                </form>
               </article>
             </div>
           )}
@@ -163,17 +256,32 @@ export default function PullRequestDetailPage() {
             </div>
           )}
           {active === "Files changed" && (
-            <div className="empty">
-              <strong>Pull request diffs are not available here yet</strong>
-              The current API does not expose a diff endpoint for pull requests.
-            </div>
+            filesError ? (
+              <p className="notice" role="alert">{filesError}</p>
+            ) : files.length ? (
+              <div className="list-card">
+                {files.map((file) => (
+                  <div className="list-row" key={file.path}>
+                    <code>{file.path}</code>
+                    <span className="pill">{file.status}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="empty">
+                <strong>No changed files found</strong>
+                The source and target branches currently contain the same files.
+              </div>
+            )
           )}
         </section>
         <aside className="repo-side">
           <section>
             <h3>Review status</h3>
             <p className="small muted">
-              Reviewer and approval data are not exposed by the API yet.
+              {reviews.filter((review) => review.state === "approved").length} approvals ·{" "}
+              {reviews.filter((review) => review.state === "changes_requested").length} change requests ·{" "}
+              {reviews.filter((review) => review.state === "commented").length} comments
             </p>
           </section>
           <section>

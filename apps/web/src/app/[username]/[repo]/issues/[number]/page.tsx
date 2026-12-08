@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
-import { api, type IssueSummary } from "@/lib/api";
+import { api, type IssueCommentSummary, type IssueSummary } from "@/lib/api";
 
 export default function IssueDetailPage() {
   const { username, repo, number } = useParams<{
@@ -14,6 +14,9 @@ export default function IssueDetailPage() {
   }>();
   const { session } = useAuth();
   const [issue, setIssue] = useState<IssueSummary | null>(null);
+  const [comments, setComments] = useState<IssueCommentSummary[]>([]);
+  const [commentBody, setCommentBody] = useState("");
+  const [commentSaving, setCommentSaving] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
@@ -21,9 +24,15 @@ export default function IssueDetailPage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    api
-      .getIssue(String(username), String(repo), Number(number), session?.accessToken)
-      .then((result) => active && setIssue(result))
+    Promise.all([
+      api.getIssue(String(username), String(repo), Number(number), session?.accessToken),
+      api.listIssueComments(String(username), String(repo), Number(number), session?.accessToken),
+    ])
+      .then(([result, issueComments]) => {
+        if (!active) return;
+        setIssue(result);
+        setComments(issueComments);
+      })
       .catch(
         (requestError: unknown) =>
           active &&
@@ -57,6 +66,31 @@ export default function IssueDetailPage() {
       setError(requestError instanceof Error ? requestError.message : "Could not update issue.");
     } finally {
       setUpdating(false);
+    }
+  }
+
+  async function addComment(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session) {
+      setError("Sign in to comment on this issue.");
+      return;
+    }
+    setCommentSaving(true);
+    setError("");
+    try {
+      const created = await api.createIssueComment(
+        String(username),
+        String(repo),
+        Number(number),
+        commentBody,
+        session.accessToken,
+      );
+      setComments((current) => [...current, created]);
+      setCommentBody("");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not add comment.");
+    } finally {
+      setCommentSaving(false);
     }
   }
 
@@ -121,14 +155,53 @@ export default function IssueDetailPage() {
                     <p className="small issue-body">{issue.body || "No description provided."}</p>
                   </div>
                 </article>
+                {comments.map((comment) => (
+                  <article className="timeline-item" key={comment.id}>
+                    <div className="card-flat issue-thread-card">
+                      <div className="row gap-2">
+                        <span className="avatar issue-avatar">
+                          {session?.user.id === comment.authorId
+                            ? session.user.username.slice(0, 2).toUpperCase()
+                            : "CO"}
+                        </span>
+                        <strong className="small">
+                          {session?.user.id === comment.authorId ? session.user.username : "Contributor"}
+                        </strong>
+                        <span className="tiny muted">
+                          {new Date(comment.createdAt).toLocaleString()}
+                        </span>
+                      </div>
+                      <p className="small issue-body">{comment.body}</p>
+                    </div>
+                  </article>
+                ))}
                 <article className="timeline-item">
-                  <div className="card-flat issue-thread-card">
-                    <strong className="small">Comments</strong>
-                    <p className="small muted issue-body">
-                      The current API supports issue creation and open/close state, but does not yet
-                      provide issue comments.
-                    </p>
-                  </div>
+                  <form className="card-flat issue-thread-card" onSubmit={addComment}>
+                    <label className="label" htmlFor="issue-comment">
+                      Leave a comment
+                    </label>
+                    <textarea
+                      id="issue-comment"
+                      className="textarea"
+                      rows={4}
+                      value={commentBody}
+                      onChange={(event) => setCommentBody(event.target.value)}
+                      maxLength={10_000}
+                      required
+                      disabled={!session || issue.state !== "open"}
+                    />
+                    <div className="row between" style={{ marginTop: 10 }}>
+                      {!session && <span className="help">Sign in to comment.</span>}
+                      {issue.state !== "open" && <span className="help">Closed issues cannot receive comments.</span>}
+                      <button
+                        type="submit"
+                        className="btn btn-primary btn-sm"
+                        disabled={!session || issue.state !== "open" || commentSaving}
+                      >
+                        {commentSaving ? "Commenting…" : "Comment"}
+                      </button>
+                    </div>
+                  </form>
                 </article>
               </div>
             </section>

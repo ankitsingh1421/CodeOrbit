@@ -253,16 +253,12 @@ export function AuthForm({
             <span>Collaborate securely on public and private projects.</span>
           </li>
           <li>
-            <strong>Integrated code reviews</strong>
-            <span>Boost code quality with built-in review tools.</span>
+            <strong>Issue and pull request workflows</strong>
+            <span>Track work and merge changes between repository branches.</span>
           </li>
           <li>
-            <strong>Automated workflows</strong>
-            <span>Save time with CI/CD integrations and Orbit Actions.</span>
-          </li>
-          <li>
-            <strong>Community support</strong>
-            <span>Connect with developers for feedback and insights.</span>
+            <strong>Workflow run visibility</strong>
+            <span>Follow the status of repository actions from one place.</span>
           </li>
         </ul>
       </aside>

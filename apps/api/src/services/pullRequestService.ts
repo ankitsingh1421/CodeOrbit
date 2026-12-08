@@ -1,4 +1,12 @@
-import { currentBranch, checkout, merge, readBranchRef } from "@codeorbit/git-engine";
+import {
+  currentBranch,
+  checkout,
+  merge,
+  readBranchRef,
+  readCommit,
+  flattenTree,
+  findMergeBase,
+} from "@codeorbit/git-engine";
 import type { Stores, PullRequestRecord, RepositoryRecord } from "../repositories/interfaces.js";
 import type { RepoService } from "./repoService.js";
 
@@ -136,7 +144,93 @@ export function createPullRequestService(
     return updated;
   }
 
-  return { createPullRequest, listPullRequests, getPullRequest, closePullRequest, mergePullRequest };
+  async function listReviews(repo: RepositoryRecord, number: number) {
+    const pr = await getPullRequest(repo, number);
+    return stores.pullRequestReviews.listByPullRequest(pr.id);
+  }
+
+  async function createReview(
+    repo: RepositoryRecord,
+    number: number,
+    reviewerId: string,
+    input: { state: "approved" | "changes_requested" | "commented"; body: string },
+  ) {
+    const pr = await getPullRequest(repo, number);
+    if (pr.state !== "open") {
+      throw new PullRequestError("Reviews can only be added to open pull requests.", "PR_NOT_OPEN", 409);
+    }
+    if (input.state !== "commented" && pr.authorId === reviewerId) {
+      throw new PullRequestError("You cannot review your own pull request.", "SELF_REVIEW", 403);
+    }
+    const body = input.body.trim();
+    if (body.length > 10_000 || (input.state === "commented" && !body)) {
+      throw new PullRequestError(
+        "A comment is required and must be 10,000 characters or fewer.",
+        "INVALID_REVIEW",
+        400,
+      );
+    }
+    return stores.pullRequestReviews.create({
+      pullRequestId: pr.id,
+      reviewerId,
+      state: input.state,
+      body,
+    });
+  }
+
+  async function listChangedFiles(repo: RepositoryRecord, number: number) {
+    const pr = await getPullRequest(repo, number);
+    const paths = repoService.engineRepoPaths(repo);
+    const [sourceHash, targetHash] = await Promise.all([
+      readBranchRef(paths.codeorbitDir, pr.sourceBranch),
+      readBranchRef(paths.codeorbitDir, pr.targetBranch),
+    ]);
+    if (!sourceHash || !targetHash) {
+      throw new PullRequestError("A pull request branch no longer exists.", "BRANCH_NOT_FOUND", 404);
+    }
+
+    const baseHash = await findMergeBase(paths, targetHash, sourceHash);
+    if (!baseHash) {
+      throw new PullRequestError(
+        "The source and target branches do not share a common commit.",
+        "UNRELATED_BRANCHES",
+        409,
+      );
+    }
+    const [baseCommit, sourceCommit] = await Promise.all([
+      readCommit(paths.objectsDir, baseHash),
+      readCommit(paths.objectsDir, sourceHash),
+    ]);
+    const [baseTree, sourceTree] = await Promise.all([
+      flattenTree(paths.objectsDir, baseCommit.tree),
+      flattenTree(paths.objectsDir, sourceCommit.tree),
+    ]);
+    const changedPaths = new Set([...baseTree.keys(), ...sourceTree.keys()]);
+    return [...changedPaths]
+      .flatMap((filePath) => {
+        const base = baseTree.get(filePath);
+        const source = sourceTree.get(filePath);
+        if (base === source) return [];
+        return [
+          {
+            path: filePath,
+            status: !base ? "added" : !source ? "removed" : "modified",
+          },
+        ];
+      })
+      .sort((left, right) => left.path.localeCompare(right.path));
+  }
+
+  return {
+    createPullRequest,
+    listPullRequests,
+    getPullRequest,
+    closePullRequest,
+    mergePullRequest,
+    listReviews,
+    createReview,
+    listChangedFiles,
+  };
 }
 
 export type PullRequestService = ReturnType<typeof createPullRequestService>;

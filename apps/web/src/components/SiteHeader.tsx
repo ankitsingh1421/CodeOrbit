@@ -18,19 +18,6 @@ export function SiteHeader() {
   const isAuthPage = pathname === "/signup" || pathname === "/login";
 
   useEffect(() => {
-    try {
-      const saved = username
-        ? (JSON.parse(window.localStorage.getItem(`codeorbit.settings/${username}`) ?? "{}") as {
-            appearance?: string;
-          })
-        : null;
-      document.documentElement.dataset.theme = saved?.appearance === "light" ? "light" : "dark";
-    } catch {
-      document.documentElement.dataset.theme = "dark";
-    }
-  }, [pathname, username]);
-
-  useEffect(() => {
     function openCommandMenu(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -46,7 +33,6 @@ export function SiteHeader() {
 
   async function signOut() {
     setLogoutError("");
-    document.documentElement.dataset.theme = "dark";
     try {
       await logout();
     } catch (error) {
@@ -68,8 +54,6 @@ export function SiteHeader() {
     : [
         { label: "Dashboard", href: "/dashboard" },
         { label: "Repositories", href: "/dashboard" },
-        { label: "Projects", href: "/projects" },
-        { label: "Packages", href: "/packages" },
       ];
 
   if (isAuthPage) return null;

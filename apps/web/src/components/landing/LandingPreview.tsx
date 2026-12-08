@@ -1,4 +1,4 @@
-export type LandingFeature = "Code" | "Plan" | "Collaborate" | "Automate" | "Secure";
+export type LandingFeature = "Code" | "Issues" | "Pull requests" | "Actions";
 
 const files = [
   ["src", "Organize application code", "Updated today"],
@@ -53,7 +53,7 @@ export function LandingPreview({ feature }: { feature: LandingFeature }) {
           </div>
         </div>
       );
-    case "Plan":
+    case "Issues":
       return (
         <div className="plan-preview">
           <div className="preview-page-title">
@@ -61,42 +61,34 @@ export function LandingPreview({ feature }: { feature: LandingFeature }) {
               <span className="preview-repo-icon" aria-hidden="true">
                 ◈
               </span>
-              <b>Project board</b>
+              <b>sample-project</b>
             </div>
-            <span className="preview-public">Roadmap</span>
+            <span className="preview-public">Issues</span>
           </div>
           <div className="plan-columns">
             <div>
               <h3>
-                <i className="dot-muted" /> Up next <span>2</span>
+                <i className="dot-green" /> Open <span>2</span>
               </h3>
               <article>
-                Document the setup flow<small>Documentation</small>
+                Document the setup flow<small>#12 · opened today</small>
               </article>
               <article>
-                Improve empty states<small>Design</small>
+                Improve empty states<small>#11 · opened yesterday</small>
               </article>
             </div>
             <div>
               <h3>
-                <i className="dot-violet" /> In progress <span>1</span>
+                <i className="dot-muted" /> Closed <span>1</span>
               </h3>
               <article className="plan-active">
-                Add keyboard navigation<small>Accessibility</small>
-              </article>
-            </div>
-            <div>
-              <h3>
-                <i className="dot-green" /> Done <span>1</span>
-              </h3>
-              <article>
-                Prepare first release<small>Release</small>
+                Add keyboard navigation<small>#10 · closed</small>
               </article>
             </div>
           </div>
         </div>
       );
-    case "Collaborate":
+    case "Pull requests":
       return (
         <div className="pull-preview">
           <div className="preview-page-title">
@@ -109,21 +101,14 @@ export function LandingPreview({ feature }: { feature: LandingFeature }) {
             <span className="preview-public">Pull request</span>
           </div>
           <div className="pull-preview-body">
-            <p className="pull-kicker">PROPOSED CHANGE</p>
+            <p className="pull-kicker">OPEN PULL REQUEST</p>
             <h2>Improve the onboarding flow</h2>
-            <div className="approval">
-              <span>✓</span>
-              <b>Review approved</b>
-            </div>
-            <div className="approval">
-              <span>✓</span>
-              <b>Checks passing</b>
-            </div>
-            <div className="approval-merged">Ready to merge · 2 approvals</div>
+            <p className="small muted">feature/onboarding → main</p>
+            <div className="approval-merged">Merge or close this pull request</div>
           </div>
         </div>
       );
-    case "Automate":
+    case "Actions":
       return (
         <div className="automation-preview">
           <div className="preview-page-title">
@@ -152,35 +137,6 @@ export function LandingPreview({ feature }: { feature: LandingFeature }) {
           ))}
         </div>
       );
-    default:
-      return (
-        <div className="security-preview">
-          <div className="preview-page-title">
-            <div>
-              <span className="preview-repo-icon" aria-hidden="true">
-                ◈
-              </span>
-              <b>Project security</b>
-            </div>
-            <span className="status-pill">● Protected</span>
-          </div>
-          <div className="security-summary">
-            <div className="security-shield" aria-hidden="true">
-              ◇
-            </div>
-            <div>
-              <b>Good defaults, clear controls.</b>
-              <small>Manage access and checks from one place.</small>
-            </div>
-          </div>
-          {["Repository visibility", "Branch protection", "Account security"].map((item) => (
-            <div className="security-step" key={item}>
-              <span className="run-success">✓</span>
-              <span>{item}</span>
-              <small>Manageable</small>
-            </div>
-          ))}
-        </div>
-      );
   }
+  return null;
 }
