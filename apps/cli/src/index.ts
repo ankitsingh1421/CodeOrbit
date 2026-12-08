@@ -166,7 +166,11 @@ program
   .description("Create a CodeOrbit deployment revision for the current commit")
   .argument("<project>")
   .option("-e, --environment <environment>", "development, preview, or production", "production")
-  .action((project: string, opts: { environment?: string }) => deployCommand(project, opts));
+  .option("--root-directory <directory>", "project directory inside the repository", ".")
+  .option("--branch <branch>", "remote branch containing the current commit")
+  .action((project: string, opts: { environment?: string; rootDirectory?: string; branch?: string }) =>
+    deployCommand(project, opts),
+  );
 
 const env = program.command("env").description("Manage deployment environment variables");
 env.command("list")

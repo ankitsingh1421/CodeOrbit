@@ -33,7 +33,7 @@ export function createEnqueuePipelineFn(env: Env): EnqueueFn {
         commitHash: pipeline.commitHash,
         branch: pipeline.branch,
       }, {
-        jobId: `pipeline:${pipeline.id}`,
+        jobId: `pipeline-${pipeline.id}`,
         attempts: 2,
         backoff: { type: "exponential", delay: 3000 },
         removeOnComplete: 100,
@@ -64,7 +64,7 @@ export function createEnqueueDeploymentFn(): EnqueueDeploymentFn {
       config: deployment.config,
       idempotencyKey: `deployment:${deployment.id}`,
     }, {
-      jobId: `deployment:${deployment.id}`,
+      jobId: `deployment-${deployment.id}`,
       attempts: 3,
       backoff: { type: "exponential", delay: 5000 },
       removeOnComplete: 100,
@@ -81,7 +81,7 @@ export function createEnqueueDatabaseFn(): EnqueueDatabaseFn {
   });
   return async (database) => {
     await queue.add("manage-database", database, {
-      jobId: `database:${database.id}:${database.status}`,
+      jobId: `database-${database.id}-${database.status}`,
       attempts: 3,
       backoff: { type: "exponential", delay: 5000 },
       removeOnComplete: 100,

@@ -5,6 +5,7 @@ import type { RepoScopedRequest } from "../middleware/repositoryAccess.js";
 
 const configSchema = z.object({
   framework: z.enum(["nextjs", "react", "node", "static", "docker", "python", "vue", "angular", "unknown"]),
+  rootDirectory: z.string().min(1).default("."),
   installCommand: z.string(),
   buildCommand: z.string(),
   startCommand: z.string(),

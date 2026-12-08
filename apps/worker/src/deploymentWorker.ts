@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, writeFile, access } from "node:fs/promises";
+import { mkdtemp, rm, writeFile, access, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -24,6 +24,7 @@ export interface DeploymentJobData {
   environment: "development" | "preview" | "production";
   config: {
     framework: "nextjs" | "react" | "node" | "static" | "docker" | "python" | "vue" | "angular" | "unknown";
+    rootDirectory: string;
     installCommand: string;
     buildCommand: string;
     startCommand: string;
@@ -124,6 +125,18 @@ async function exists(filePath: string): Promise<boolean> {
   }
 }
 
+function resolveDeploymentRoot(workspaceDir: string, rootDirectory: string): string {
+  if (path.isAbsolute(rootDirectory)) {
+    throw new Error("Deployment root directory must be relative to the repository.");
+  }
+  const projectRoot = path.resolve(workspaceDir, rootDirectory || ".");
+  const relativeRoot = path.relative(workspaceDir, projectRoot);
+  if (relativeRoot === ".." || relativeRoot.startsWith(`..${path.sep}`) || path.isAbsolute(relativeRoot)) {
+    throw new Error("Deployment root directory must stay inside the repository.");
+  }
+  return projectRoot;
+}
+
 async function detectPackageManager(workspaceDir: string): Promise<{ install: string }> {
   if (await exists(path.join(workspaceDir, "pnpm-lock.yaml"))) return { install: "corepack enable && pnpm install --frozen-lockfile" };
   if (await exists(path.join(workspaceDir, "yarn.lock"))) return { install: "corepack enable && yarn install --frozen-lockfile" };
@@ -158,6 +171,7 @@ export async function processDeploymentJob(jobData: DeploymentJobData): Promise<
     return;
   }
   const workspaceDir = await mkdtemp(path.join(tmpdir(), "codeorbit-deploy-"));
+  let environmentDirectory: string | undefined;
   let containerId: string | undefined;
 
   await DeploymentModel.findByIdAndUpdate(deploymentId, {
@@ -171,9 +185,14 @@ export async function processDeploymentJob(jobData: DeploymentJobData): Promise<
     }
     await materializeCommitSnapshot(storagePath, commitHash, workspaceDir);
     await appendLog(deploymentId, "system", `Materialized commit ${commitHash}.`);
+    const projectRoot = resolveDeploymentRoot(workspaceDir, config.rootDirectory);
+    if (!(await stat(projectRoot)).isDirectory()) {
+      throw new Error(`Deployment root directory "${config.rootDirectory}" is not a directory.`);
+    }
 
     const environmentValues = await loadEnvironment(projectId, environment);
-    const envFile = path.join(workspaceDir, ".codeorbit-runtime.env");
+    environmentDirectory = await mkdtemp(path.join(tmpdir(), "codeorbit-env-"));
+    const envFile = path.join(environmentDirectory, "runtime.env");
     await writeFile(
       envFile,
       Object.entries(environmentValues)
@@ -192,11 +211,11 @@ export async function processDeploymentJob(jobData: DeploymentJobData): Promise<
           "--tag",
           runtimeImage,
           "--file",
-          path.join(workspaceDir, "Dockerfile"),
-          workspaceDir,
+          path.join(projectRoot, "Dockerfile"),
+          projectRoot,
         ],
         DEPLOYMENT_BUILD_TIMEOUT_MS,
-        workspaceDir,
+        projectRoot,
       );
       if (build.stdout) await appendLog(deploymentId, "stdout", build.stdout);
       if (build.stderr) await appendLog(deploymentId, "stderr", build.stderr);
@@ -214,9 +233,23 @@ export async function processDeploymentJob(jobData: DeploymentJobData): Promise<
           "RUN sed -i 's/listen       80;/listen       3000;/' /etc/nginx/conf.d/default.conf",
           "EXPOSE 3000",
         ].join("\n");
+      } else if (config.framework === "react") {
+        const pm = await detectPackageManager(projectRoot);
+        const install = config.installCommand || pm.install;
+        const build = config.buildCommand || "npm run build";
+        dockerfile = [
+          `FROM node:${config.nodeVersion || "22"}-alpine AS build`,
+          "WORKDIR /app",
+          "COPY . /app",
+          `RUN ${[install, build].filter(Boolean).join(" && ")}`,
+          "FROM nginx:1.27-alpine",
+          `COPY --from=build /app/${config.outputDirectory || "dist"}/ /usr/share/nginx/html/`,
+          "RUN sed -i 's/listen       80;/listen       3000;/' /etc/nginx/conf.d/default.conf",
+          "EXPOSE 3000",
+        ].join("\n");
       } else if (config.framework === "python") {
         let install = config.installCommand || "pip install -r requirements.txt";
-        if (await exists(path.join(workspaceDir, "pyproject.toml"))) install = config.installCommand || "pip install .";
+        if (await exists(path.join(projectRoot, "pyproject.toml"))) install = config.installCommand || "pip install .";
         dockerfile = [
           "FROM python:3.12-slim",
           "WORKDIR /app",
@@ -227,7 +260,7 @@ export async function processDeploymentJob(jobData: DeploymentJobData): Promise<
           `CMD [\"sh\",\"-lc\",${JSON.stringify(config.startCommand || "python app.py")}]`,
         ].join("\n");
       } else {
-        const pm = await detectPackageManager(workspaceDir);
+        const pm = await detectPackageManager(projectRoot);
         const install = config.installCommand || pm.install;
         const build = [config.buildCommand].filter(Boolean).join(" && ");
         const start = config.startCommand || "npm start";
@@ -245,7 +278,7 @@ export async function processDeploymentJob(jobData: DeploymentJobData): Promise<
           `CMD [\"sh\",\"-lc\",${JSON.stringify(start)}]`,
         ].join("\n");
       }
-      await writeFile(path.join(workspaceDir, ".codeorbit.Dockerfile"), dockerfile, "utf8");
+      await writeFile(path.join(projectRoot, ".codeorbit.Dockerfile"), dockerfile, "utf8");
       const imageBuild = await runCommand(
         "docker",
         [
@@ -253,11 +286,11 @@ export async function processDeploymentJob(jobData: DeploymentJobData): Promise<
           "--tag",
           runtimeImage,
           "--file",
-          path.join(workspaceDir, ".codeorbit.Dockerfile"),
-          workspaceDir,
+          path.join(projectRoot, ".codeorbit.Dockerfile"),
+          projectRoot,
         ],
         DEPLOYMENT_BUILD_TIMEOUT_MS,
-        workspaceDir,
+        projectRoot,
       );
       if (imageBuild.stdout) await appendLog(deploymentId, "stdout", imageBuild.stdout);
       if (imageBuild.stderr) await appendLog(deploymentId, "stderr", imageBuild.stderr);
@@ -286,7 +319,16 @@ export async function processDeploymentJob(jobData: DeploymentJobData): Promise<
     if (config.framework === "docker") {
       runArgs.push(runtimeImage);
     } else {
-      runArgs.push("--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m", runtimeImage);
+      runArgs.push(
+        "--read-only",
+        "--tmpfs",
+        "/tmp:rw,noexec,nosuid,size=64m",
+        "--tmpfs",
+        "/var/cache/nginx:rw,noexec,nosuid,size=32m",
+        "--tmpfs",
+        "/run:rw,noexec,nosuid,size=16m",
+        runtimeImage,
+      );
     }
 
     const run = await runCommand("docker", runArgs, 60000, workspaceDir);
@@ -302,10 +344,13 @@ export async function processDeploymentJob(jobData: DeploymentJobData): Promise<
       ["port", containerId, "3000/tcp"],
       10000,
     );
-    if (inspect.exitCode !== 0) throw new Error("Could not resolve the runtime host port.");
+    if (inspect.exitCode !== 0) {
+      throw new Error(`Could not resolve the runtime host port: ${inspect.stderr.trim()}`);
+    }
     const portMatch = inspect.stdout.match(/(?:127\.0\.0\.1:)(\d+)/);
     if (!portMatch) throw new Error("Could not resolve the runtime health-check port.");
-    const liveUrl = `http://127.0.0.1:${portMatch[1]}`;
+    const runtimeHost = process.env.CODEORBIT_RUNTIME_HOST ?? "127.0.0.1";
+    const liveUrl = `http://${runtimeHost}:${portMatch[1]}`;
 
     const healthy = await waitForHealth(liveUrl, DEPLOYMENT_HEALTH_TIMEOUT_MS);
     await DeploymentHealthModel.create({
@@ -376,5 +421,8 @@ export async function processDeploymentJob(jobData: DeploymentJobData): Promise<
     });
   } finally {
     await rm(workspaceDir, { recursive: true, force: true });
+    if (environmentDirectory) {
+      await rm(environmentDirectory, { recursive: true, force: true });
+    }
   }
 }

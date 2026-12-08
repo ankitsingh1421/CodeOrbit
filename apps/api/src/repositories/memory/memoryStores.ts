@@ -3,6 +3,16 @@ import type {
   Stores,
   UserStore,
   UserRecord,
+  UserPreferencesStore,
+  UserPreferencesRecord,
+  ProjectBoardStore,
+  ProjectBoardRecord,
+  PackageEntryStore,
+  PackageEntryRecord,
+  SshKeyStore,
+  SshKeyRecord,
+  PersonalAccessTokenStore,
+  PersonalAccessTokenRecord,
   RepositoryStore,
   RepositoryRecord,
   MembershipStore,
@@ -12,8 +22,12 @@ import type {
   SessionRecord,
   IssueStore,
   IssueRecord,
+  IssueCommentStore,
+  IssueCommentRecord,
   PullRequestStore,
   PullRequestRecord,
+  PullRequestReviewStore,
+  PullRequestReviewRecord,
   PipelineStore,
   PipelineRecord,
   DeploymentProjectStore,
@@ -64,6 +78,144 @@ class MemoryUserStore implements UserStore {
 
   async findById(id: string): Promise<UserRecord | null> {
     return this.byId.get(id) ?? null;
+  }
+
+  async update(id: string, patch: Partial<UserRecord>): Promise<UserRecord | null> {
+    const user = this.byId.get(id);
+    if (!user) return null;
+    const updated = { ...user, ...patch };
+    this.byId.set(id, updated);
+    return updated;
+  }
+}
+
+class MemoryUserPreferencesStore implements UserPreferencesStore {
+  private byUserId = new Map<string, UserPreferencesRecord>();
+
+  async getByUserId(userId: string): Promise<UserPreferencesRecord | null> {
+    return this.byUserId.get(userId) ?? null;
+  }
+
+  async upsert(preferences: UserPreferencesRecord): Promise<UserPreferencesRecord> {
+    const record = { ...preferences };
+    this.byUserId.set(record.userId, record);
+    return record;
+  }
+}
+
+class MemoryProjectBoardStore implements ProjectBoardStore {
+  private byId = new Map<string, ProjectBoardRecord>();
+
+  async create(project: Omit<ProjectBoardRecord, "id" | "createdAt" | "updatedAt">) {
+    const now = new Date().toISOString();
+    const record = { ...project, id: randomUUID(), createdAt: now, updatedAt: now };
+    this.byId.set(record.id, record);
+    return record;
+  }
+
+  async listByUser(userId: string): Promise<ProjectBoardRecord[]> {
+    return [...this.byId.values()]
+      .filter((project) => project.userId === userId)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  async findByIdAndUser(id: string, userId: string): Promise<ProjectBoardRecord | null> {
+    const record = this.byId.get(id);
+    return record?.userId === userId ? record : null;
+  }
+
+  async update(id: string, userId: string, patch: Partial<ProjectBoardRecord>) {
+    const record = await this.findByIdAndUser(id, userId);
+    if (!record) return null;
+    const updated = { ...record, ...patch, updatedAt: new Date().toISOString() };
+    this.byId.set(id, updated);
+    return updated;
+  }
+
+  async delete(id: string, userId: string): Promise<void> {
+    const record = await this.findByIdAndUser(id, userId);
+    if (record) this.byId.delete(id);
+  }
+}
+
+class MemoryPackageEntryStore implements PackageEntryStore {
+  private byId = new Map<string, PackageEntryRecord>();
+
+  async create(entry: Omit<PackageEntryRecord, "id" | "createdAt" | "updatedAt">) {
+    const now = new Date().toISOString();
+    const record = { ...entry, id: randomUUID(), createdAt: now, updatedAt: now };
+    this.byId.set(record.id, record);
+    return record;
+  }
+
+  async listByUser(userId: string): Promise<PackageEntryRecord[]> {
+    return [...this.byId.values()]
+      .filter((entry) => entry.userId === userId)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  async findByIdAndUser(id: string, userId: string): Promise<PackageEntryRecord | null> {
+    const record = this.byId.get(id);
+    return record?.userId === userId ? record : null;
+  }
+
+  async update(id: string, userId: string, patch: Partial<PackageEntryRecord>) {
+    const record = await this.findByIdAndUser(id, userId);
+    if (!record) return null;
+    const updated = { ...record, ...patch, updatedAt: new Date().toISOString() };
+    this.byId.set(id, updated);
+    return updated;
+  }
+
+  async delete(id: string, userId: string): Promise<void> {
+    const record = await this.findByIdAndUser(id, userId);
+    if (record) this.byId.delete(id);
+  }
+}
+
+class MemorySshKeyStore implements SshKeyStore {
+  private byId = new Map<string, SshKeyRecord>();
+
+  async create(key: Omit<SshKeyRecord, "id" | "createdAt">): Promise<SshKeyRecord> {
+    const record = { ...key, id: randomUUID(), createdAt: new Date().toISOString() };
+    this.byId.set(record.id, record);
+    return record;
+  }
+
+  async listByUser(userId: string): Promise<SshKeyRecord[]> {
+    return [...this.byId.values()].filter((key) => key.userId === userId);
+  }
+
+  async findByFingerprint(userId: string, fingerprint: string): Promise<SshKeyRecord | null> {
+    return [...this.byId.values()].find((key) => key.userId === userId && key.fingerprint === fingerprint) ?? null;
+  }
+
+  async delete(id: string, userId: string): Promise<void> {
+    const key = this.byId.get(id);
+    if (key?.userId === userId) this.byId.delete(id);
+  }
+}
+
+class MemoryPersonalAccessTokenStore implements PersonalAccessTokenStore {
+  private byId = new Map<string, PersonalAccessTokenRecord>();
+
+  async create(token: Omit<PersonalAccessTokenRecord, "id" | "createdAt">): Promise<PersonalAccessTokenRecord> {
+    const record = { ...token, scopes: [...token.scopes], id: randomUUID(), createdAt: new Date().toISOString() };
+    this.byId.set(record.id, record);
+    return record;
+  }
+
+  async findByHash(tokenHash: string): Promise<PersonalAccessTokenRecord | null> {
+    return [...this.byId.values()].find((token) => token.tokenHash === tokenHash) ?? null;
+  }
+
+  async listByUser(userId: string): Promise<PersonalAccessTokenRecord[]> {
+    return [...this.byId.values()].filter((token) => token.userId === userId);
+  }
+
+  async delete(id: string, userId: string): Promise<void> {
+    const token = this.byId.get(id);
+    if (token?.userId === userId) this.byId.delete(id);
   }
 }
 
@@ -170,6 +322,22 @@ class MemoryIssueStore implements IssueStore {
   }
 }
 
+class MemoryIssueCommentStore implements IssueCommentStore {
+  private byId = new Map<string, IssueCommentRecord>();
+
+  async create(comment: Omit<IssueCommentRecord, "id" | "createdAt">): Promise<IssueCommentRecord> {
+    const record = { ...comment, id: randomUUID(), createdAt: new Date().toISOString() };
+    this.byId.set(record.id, record);
+    return record;
+  }
+
+  async listByIssue(issueId: string): Promise<IssueCommentRecord[]> {
+    return [...this.byId.values()]
+      .filter((comment) => comment.issueId === issueId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+}
+
 class MemoryPullRequestStore implements PullRequestStore {
   private byId = new Map<string, PullRequestRecord>();
   private nextNumber = new Map<string, number>();
@@ -214,6 +382,22 @@ class MemoryPullRequestStore implements PullRequestStore {
     const updated = { ...existing, ...patch, updatedAt: new Date().toISOString() };
     this.byId.set(id, updated);
     return updated;
+  }
+}
+
+class MemoryPullRequestReviewStore implements PullRequestReviewStore {
+  private byId = new Map<string, PullRequestReviewRecord>();
+
+  async create(review: Omit<PullRequestReviewRecord, "id" | "createdAt">): Promise<PullRequestReviewRecord> {
+    const record = { ...review, id: randomUUID(), createdAt: new Date().toISOString() };
+    this.byId.set(record.id, record);
+    return record;
+  }
+
+  async listByPullRequest(pullRequestId: string): Promise<PullRequestReviewRecord[]> {
+    return [...this.byId.values()]
+      .filter((review) => review.pullRequestId === pullRequestId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 }
 
@@ -479,11 +663,18 @@ class MemoryManagedDatabaseStore implements ManagedDatabaseStore {
 export function createMemoryStores(): Stores {
   return {
     users: new MemoryUserStore(),
+    userPreferences: new MemoryUserPreferencesStore(),
+    projectBoards: new MemoryProjectBoardStore(),
+    packages: new MemoryPackageEntryStore(),
+    sshKeys: new MemorySshKeyStore(),
+    personalAccessTokens: new MemoryPersonalAccessTokenStore(),
     repositories: new MemoryRepositoryStore(),
     memberships: new MemoryMembershipStore(),
     sessions: new MemorySessionStore(),
     issues: new MemoryIssueStore(),
+    issueComments: new MemoryIssueCommentStore(),
     pullRequests: new MemoryPullRequestStore(),
+    pullRequestReviews: new MemoryPullRequestReviewStore(),
     pipelines: new MemoryPipelineStore(),
     deploymentProjects: new MemoryDeploymentProjectStore(),
     deployments: new MemoryDeploymentStore(),

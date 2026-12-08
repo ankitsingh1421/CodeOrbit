@@ -65,4 +65,40 @@ describe("deployment configuration", () => {
       await rm(workdir, { recursive: true, force: true });
     }
   });
+
+  it("detects and configures a React app in a repository subdirectory", async () => {
+    const workdir = await mkdtemp(path.join(tmpdir(), "codeorbit-config-"));
+    const appDir = path.join(workdir, "react-testing");
+    try {
+      await mkdir(appDir);
+      await writeFile(
+        path.join(appDir, "package.json"),
+        JSON.stringify({
+          scripts: { build: "vite build", preview: "vite preview" },
+          dependencies: { react: "19.0.0", "react-dom": "19.0.0" },
+        }),
+      );
+      const config = await readDeployConfig(workdir, "preview", {
+        rootDirectory: "react-testing",
+      });
+      expect(config.rootDirectory).toBe("react-testing");
+      expect(config.framework).toBe("react");
+      expect(config.outputDirectory).toBe("dist");
+      expect(config.buildCommand).toBe("npm run build");
+      expect(config.startCommand).toBe("");
+    } finally {
+      await rm(workdir, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects a deployment root outside the repository", async () => {
+    const workdir = await mkdtemp(path.join(tmpdir(), "codeorbit-config-"));
+    try {
+      await expect(
+        readDeployConfig(workdir, "preview", { rootDirectory: "../outside" }),
+      ).rejects.toThrow("must stay inside the repository");
+    } finally {
+      await rm(workdir, { recursive: true, force: true });
+    }
+  });
 });

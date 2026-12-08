@@ -16,7 +16,7 @@ import { createRuntimeProxyServer } from "./runtimeProxy.js";
 async function main(): Promise<void> {
   const env = loadEnv();
 
-  console.log(`Connecting to MongoDB at ${env.mongodbUri} ...`);
+  console.log("Connecting to MongoDB ...");
   await mongoose.connect(env.mongodbUri);
   console.log("MongoDB connected.");
 

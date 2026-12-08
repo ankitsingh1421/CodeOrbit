@@ -10,7 +10,7 @@ import {
   readBlob,
 } from "@codeorbit/git-engine";
 import type { RepoService } from "../services/repoService.js";
-import { authenticate, optionalAuthenticate, type AuthenticatedRequest } from "../middleware/authenticate.js";
+import { authenticate, optionalAuthenticate, requireScopes, type AuthenticatedRequest } from "../middleware/authenticate.js";
 import { repositoryAccess, type RepoScopedRequest } from "../middleware/repositoryAccess.js";
 import type { AuthService } from "../services/authService.js";
 import type { IssueService } from "../services/issueService.js";
@@ -44,6 +44,10 @@ export function createReposRouter(deps: {
   const { authService, repoService, issueService, pullRequestService, pipelineService, deploymentService, managedDatabaseService } = deps;
   const router = Router();
   const transferService = createGitTransferService();
+
+  // Personal access tokens must carry repository permission for repository APIs.
+  // Ordinary browser access tokens have no PAT scopes and continue as before.
+  router.use(optionalAuthenticate(authService), requireScopes("repo"));
 
   router.post("/", authenticate(authService), async (req: AuthenticatedRequest, res, next) => {
     try {

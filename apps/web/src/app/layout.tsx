@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { AuthProvider } from "@/lib/auth";
 import { SiteHeader } from "@/components/SiteHeader";
+import { AuthProvider } from "@/lib/auth";
 
 export const metadata: Metadata = {
-  title: "CodeOrbit",
-  description: "A Git + GitHub-like developer platform, built from first principles.",
+  title: {
+    default: "CodeOrbit — Build together",
+    template: "%s · CodeOrbit",
+  },
+  description:
+    "CodeOrbit brings your repositories, ideas, conversations, and workflows together in one home for developers.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -14,7 +18,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <AuthProvider>
           <SiteHeader />
-          <main>{children}</main>
+          <main className="main-wrap">{children}</main>
         </AuthProvider>
       </body>
     </html>

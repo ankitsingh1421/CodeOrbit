@@ -164,5 +164,13 @@ export async function deploymentsOpenCommand(deploymentId: string): Promise<void
   if (!res.ok) fail(`fatal: ${res.status} ${res.statusText}`);
   const deployment = await res.json() as { liveUrl?: string };
   if (!deployment.liveUrl) fail("fatal: deployment has no live URL.");
-  console.log(deployment.liveUrl);
+  const liveUrl = new URL(deployment.liveUrl);
+  const serverUrl = new URL(credentials.baseUrl);
+  if (
+    liveUrl.hostname === "host.docker.internal" &&
+    (serverUrl.hostname === "localhost" || serverUrl.hostname === "127.0.0.1")
+  ) {
+    liveUrl.hostname = "localhost";
+  }
+  console.log(liveUrl.toString());
 }

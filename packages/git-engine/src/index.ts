@@ -92,7 +92,7 @@ export { log } from "./log.js";
 export type { LogEntry } from "./log.js";
 export { checkout, currentCommitHash } from "./checkout.js";
 export type { CheckoutOptions } from "./checkout.js";
-export { merge, mergeCommitHash } from "./merge.js";
+export { merge, mergeCommitHash, findMergeBase } from "./merge.js";
 export type { MergeResult, MergeResultKind } from "./merge.js";
 export { resetMixed, resetFile, resetHard } from "./reset.js";
 export { isMerging, readMergeHead } from "./mergeState.js";

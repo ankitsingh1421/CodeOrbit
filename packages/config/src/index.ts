@@ -1,4 +1,4 @@
-import { readFile, access } from "node:fs/promises";
+import { readFile, access, stat } from "node:fs/promises";
 import path from "node:path";
 
 /**
@@ -27,6 +27,7 @@ export type DeploymentEnvironment = "development" | "preview" | "production";
 
 export interface DeploymentConfig {
   framework: DeploymentFramework;
+  rootDirectory: string;
   installCommand: string;
   buildCommand: string;
   startCommand: string;
@@ -99,7 +100,7 @@ export async function detectDeploymentConfig(
       } else if (deps.react || deps["react-dom"]) {
         framework = "react";
         buildCommand = pkg.scripts?.build ? "npm run build" : "npx vite build";
-        startCommand = pkg.scripts?.["start"] ? "npm run start" : "npx vite preview";
+        startCommand = "";
         outputDirectory = "dist";
       } else if (deps.vue || deps["@vue/cli-service"]) {
         framework = "vue";
@@ -130,6 +131,7 @@ export async function detectDeploymentConfig(
 
   return {
     framework,
+    rootDirectory: ".",
     installCommand,
     buildCommand,
     startCommand,
@@ -142,23 +144,43 @@ export async function detectDeploymentConfig(
 export async function readDeployConfig(
   workdir: string,
   environment: DeploymentEnvironment = "production",
+  options: { rootDirectory?: string } = {},
 ): Promise<DeploymentConfig> {
-  const detected = await detectDeploymentConfig(workdir, environment);
   const configPath = path.join(workdir, ".orbit", "deploy.json");
-  if (!(await exists(configPath))) return detected;
-
-  try {
-    const raw = JSON.parse(await readFile(configPath, "utf8")) as Record<string, unknown>;
-    return {
-      framework: (raw.framework as DeploymentFramework) || detected.framework,
-      installCommand: stringField(raw.installCommand, detected.installCommand),
-      buildCommand: stringField(raw.buildCommand, detected.buildCommand),
-      startCommand: stringField(raw.startCommand, detected.startCommand),
-      outputDirectory: stringField(raw.outputDirectory, detected.outputDirectory),
-      nodeVersion: stringField(raw.nodeVersion, detected.nodeVersion),
-      environment: (raw.environment as DeploymentEnvironment) || environment,
-    };
-  } catch {
-    throw new Error("Invalid JSON in .orbit/deploy.json.");
+  let raw: Record<string, unknown> = {};
+  if (await exists(configPath)) {
+    try {
+      raw = JSON.parse(await readFile(configPath, "utf8")) as Record<string, unknown>;
+    } catch {
+      throw new Error("Invalid JSON in .orbit/deploy.json.");
+    }
   }
+  const requestedRoot = options.rootDirectory ?? stringField(raw.rootDirectory, ".");
+  if (path.isAbsolute(requestedRoot)) {
+    throw new Error("Deployment root directory must be relative to the repository.");
+  }
+  const repositoryRoot = path.resolve(workdir);
+  const projectRoot = path.resolve(repositoryRoot, requestedRoot);
+  const relativeRoot = path.relative(repositoryRoot, projectRoot);
+  if (relativeRoot === ".." || relativeRoot.startsWith(`..${path.sep}`) || path.isAbsolute(relativeRoot)) {
+    throw new Error("Deployment root directory must stay inside the repository.");
+  }
+  if (!(await exists(projectRoot))) {
+    throw new Error(`Deployment root directory "${requestedRoot}" does not exist.`);
+  }
+  if (!(await stat(projectRoot)).isDirectory()) {
+    throw new Error(`Deployment root path "${requestedRoot}" is not a directory.`);
+  }
+  const rootDirectory = relativeRoot ? relativeRoot.split(path.sep).join("/") : ".";
+  const detected = await detectDeploymentConfig(projectRoot, environment);
+  return {
+    rootDirectory,
+    framework: (raw.framework as DeploymentFramework) || detected.framework,
+    installCommand: stringField(raw.installCommand, detected.installCommand),
+    buildCommand: stringField(raw.buildCommand, detected.buildCommand),
+    startCommand: stringField(raw.startCommand, detected.startCommand),
+    outputDirectory: stringField(raw.outputDirectory, detected.outputDirectory),
+    nodeVersion: stringField(raw.nodeVersion, detected.nodeVersion),
+    environment: (raw.environment as DeploymentEnvironment) || environment,
+  };
 }

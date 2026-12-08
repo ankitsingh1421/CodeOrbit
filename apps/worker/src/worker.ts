@@ -115,7 +115,7 @@ async function processJob(job: Job<PipelineJobData>): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  console.log(`Connecting to MongoDB at ${MONGODB_URI} ...`);
+  console.log("Connecting to MongoDB ...");
   await mongoose.connect(MONGODB_URI);
   console.log("MongoDB connected.");
 
